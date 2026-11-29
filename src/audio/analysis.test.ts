@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeMono, applyDropEdits, DEFAULT_SYNC } from './analysis';
-import { synthPiano, synthTrack, type SynthPart } from './synth';
+import { synthBoomBap, synthPiano, synthTrack, type SynthPart } from './synth';
 
 function matchKicks(detected: Float32Array, truth: number[], tol = 0.025) {
     let hit = 0;
@@ -128,6 +128,12 @@ describe('analysis', () => {
         expect(Math.abs(interp.bpm - 100)).toBeLessThan(0.5);
         // a steady piano piece has no fake drops (no random flashes or scene switches)
         expect(interp.drops.length).toBe(0);
+    });
+
+    it.each([75, 82, 90])('finds the tempo of syncopated boom-bap drums (%s BPM) from all onsets', (bpm) => {
+        const s = synthBoomBap({ bpm, bars: 24 });
+        const { interp } = analyzeMono(s.mono, s.sampleRate);
+        expect(Math.abs(interp.bpm - bpm)).toBeLessThan(0.6);
     });
 
     it('respects a manual BPM override and offset', () => {

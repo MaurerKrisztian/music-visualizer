@@ -6,6 +6,7 @@ A browser music visualizer for **any genre and for podcasts**: hard dance (hards
 
 ## Features
 
+- **Three original sample tracks** to try it out (Audio tab): hardstyle (150 BPM), lo-fi (82 BPM) and house (122 BPM, with a breakdown, build-up and drop). They are synthesised by scripts in this repo, so they are free to use.
 - **Track analysis** (Web Worker): kick detection, BPM and beat grid, downbeats, build-ups and drops, plus an intensity curve. Music without a kick drum (piano, guitar, strings, vocals) is detected and the visuals pulse on its note onsets instead. Double-click the timeline to add or remove a drop by hand.
 - **WebGL2 engine** with:
   - 24 backgrounds in four groups:
@@ -59,7 +60,7 @@ npm run build
 ```
 
 `/dev/engine.html` renders frames of the demo track for screenshot checks.
-`scripts/make-demo.py` regenerates the bundled demo track.
+`scripts/make-demo.py` regenerates the bundled hardstyle demo, `scripts/make-samples.py lofi|house out.mp3` the lo-fi and house samples (numpy + ffmpeg).
 
 Every push to `main` is linted, tested, built and deployed to GitHub Pages by `.github/workflows/deploy.yml`.
 

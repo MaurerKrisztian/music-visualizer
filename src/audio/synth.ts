@@ -190,3 +190,34 @@ export function synthPiano(opts: PianoOptions): { mono: Float32Array; sampleRate
     for (let i = 0; i < out.length; i++) out[i] *= 0.8 / peak;
     return { mono: out, sampleRate: sr, noteTimes, duration };
 }
+
+/**
+ * Boom-bap / lo-fi drums: kicks on 1 and the "a" of 3 (plus one on the "and"
+ * of 2 every other bar), snares on 2 and 4, swung eighth-note hats.
+ */
+export function synthBoomBap(opts: { bpm: number; bars: number; sampleRate?: number; seed?: number }): { mono: Float32Array; sampleRate: number; duration: number } {
+    const sr = opts.sampleRate ?? 44100;
+    const beat = 60 / opts.bpm;
+    const six = beat / 4;
+    const duration = opts.bars * 4 * beat + 1;
+    const out = new Float32Array(Math.ceil(duration * sr));
+    const rnd = mulberry32(opts.seed ?? 5);
+    const hit = (t0: number, len: number, f: (t: number) => number) => {
+        const s0 = Math.round(t0 * sr);
+        for (let i = 0; i < len * sr && s0 + i < out.length; i++) out[s0 + i] += f(i / sr);
+    };
+    const swing = (s: number) => s * six + (s % 4 === 2 ? 0.07 * beat : 0);
+    for (let b = 0; b < opts.bars; b++) {
+        const t0 = 0.2 + b * 4 * beat;
+        for (const s of b % 2 ? [0, 7, 10] : [0, 10]) {
+            let ph = 0;
+            hit(t0 + swing(s), 0.4, (t) => {
+                ph += (2 * Math.PI * (47 + 85 * Math.exp(-t / 0.035))) / sr;
+                return Math.tanh(1.7 * Math.sin(ph) * Math.exp(-t / 0.25)) * 0.8;
+            });
+        }
+        for (const s of [4, 12]) hit(t0 + swing(s) + 0.012, 0.3, (t) => (Math.sin(2 * Math.PI * 180 * t) * 0.4 + (rnd() * 2 - 1) * 0.5) * Math.exp(-t / 0.08));
+        for (let s = 0; s < 16; s += 2) hit(t0 + swing(s), 0.06, (t) => (rnd() * 2 - 1) * 0.15 * Math.exp(-t / 0.015));
+    }
+    return { mono: out, sampleRate: sr, duration };
+}

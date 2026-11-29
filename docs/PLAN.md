@@ -60,6 +60,8 @@ Every frame is a pure function of **(project settings, audio features at time t)
 - [x] Music without a kick drum: when the kick band carries little of the mix, pulses, tempo and intensity follow note onsets across the spectrum (unit tested on synthetic piano in three registers).
 - [x] Live preset preview on hover / press-and-hold, saved "My looks", palette from cover art, tappable demo hint and undo/redo on phones.
 - [x] Live mode: computer sound (screen / tab sharing with audio) or the microphone; streaming kick / onset detection in 5 ms steps independent of the frame rate, live tempo lock, live drops (unit tested at 60 and 15 fps, and in Chrome with a fake microphone: 150 BPM locked within 3 s).
+- [x] Lo-fi room scene and two more original sample tracks (lo-fi 82 BPM, house 122 BPM) in the Audio tab.
+- [x] Tempo for syncopated / swung drums (hip-hop, lo-fi, breakbeats): when the kick tempo is unsure, the period comes from the autocorrelation of all onsets (unit tested at 75, 82 and 90 BPM; hard dance results unchanged).
 - [ ] Onset pulses for spoken word (syllables), and per-section switching between kicks and onsets for tracks that mix both.
 - [ ] Live mode: record the live visuals with the captured sound.
 - [ ] Tune kick/drop detection on a set of real hardstyle, rawstyle and uptempo tracks (so far tested on synthetic tracks and the demo).

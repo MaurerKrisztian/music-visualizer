@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { startPresetPreview, stopPresetPreview, warmPresetPreview } from '../app/hoverPreview';
 import { presetThumb, renderProjectThumb, renderThumbs, subscribeThumbs, thumbsVersion } from '../app/thumbs';
-import { appStore, loadAudio, loadDemo, loadLyricsFile, seek, startLive, stopLive, toast } from '../app/session';
+import { appStore, loadAudio, loadLyricsFile, loadSample, SAMPLES, seek, startLive, stopLive, toast } from '../app/session';
 import { canShareComputerAudio, canUseMicrophone } from '../audio/liveInput';
 import { assets } from '../project/assets';
 import { paletteFromImage } from '../project/coverPalette';
@@ -392,11 +392,16 @@ export function AudioPanel() {
                     <button className="btn primary" onClick={() => input.current?.click()}>
                         Open audio…
                     </button>
-                    {!track?.isDemo && (
-                        <button className="btn ghost" onClick={() => void loadDemo()}>
-                            Load demo
-                        </button>
-                    )}
+                </div>
+                <div className="samples">
+                    <span className="lbl">Or try a sample track</span>
+                    <div className="chips">
+                        {SAMPLES.map((s) => (
+                            <button key={s.id} className={`chip${track?.name === s.name ? ' on' : ''}`} onClick={() => void loadSample(s.id)} title={s.name}>
+                                {s.label}
+                            </button>
+                        ))}
+                    </div>
                 </div>
                 <input
                     ref={input}

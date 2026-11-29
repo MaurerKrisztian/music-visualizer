@@ -15,6 +15,8 @@ import { idbGet, idbPut } from '../project/idb';
 import { projectStore, setProject, Store } from '../project/store';
 import type { Project } from '../project/types';
 import demoUrl from '../assets/demo.mp3';
+import houseUrl from '../assets/sample-house.mp3';
+import lofiUrl from '../assets/sample-lofi.mp3';
 
 export interface TrackInfo {
     name: string;
@@ -188,10 +190,23 @@ export async function loadAudio(blob: Blob, name: string, opts: { isDemo?: boole
     }
 }
 
-export async function loadDemo(): Promise<void> {
-    const res = await fetch(demoUrl);
+/** Original sample tracks made for trying the app (see scripts/make-demo.py and make-samples.py). */
+export const SAMPLES: { id: string; name: string; label: string; url: string; tip?: string }[] = [
+    { id: 'hardstyle', name: 'Canvasbeats demo (150 BPM)', label: 'Hardstyle · 150 BPM', url: demoUrl },
+    { id: 'lofi', name: 'Lo-fi night (82 BPM sample)', label: 'Lo-fi · 82 BPM', url: lofiUrl, tip: 'It goes well with the Lo-fi Room look.' },
+    { id: 'house', name: 'Sunset house (122 BPM sample)', label: 'House · 122 BPM', url: houseUrl, tip: 'It has a breakdown, a build-up and a drop at 0:39.' },
+];
+
+export async function loadSample(id: string): Promise<void> {
+    const s = SAMPLES.find((x) => x.id === id) ?? SAMPLES[0];
+    const res = await fetch(s.url);
     const blob = await res.blob();
-    await loadAudio(blob, 'Canvasbeats demo (150 BPM)', { isDemo: true });
+    await loadAudio(blob, s.name, { isDemo: true });
+    if (s.tip && appStore.get().track?.name === s.name) toast(`Loaded “${s.name}”. ${s.tip}`);
+}
+
+export async function loadDemo(): Promise<void> {
+    await loadSample('hardstyle');
 }
 
 // Re-run the (cheap) interpretation when sync settings change.

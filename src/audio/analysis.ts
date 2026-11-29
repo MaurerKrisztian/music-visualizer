@@ -593,6 +593,53 @@ export function estimateTempo(
     return { bpm: bestBpm, phase: bestPhase, confidence: Math.max(0, bestR) };
 }
 
+/**
+ * Tempo from the autocorrelation of an onset-strength curve: the beat period is
+ * the lag at which the whole rhythm lines up with itself best. Unlike the
+ * interval histogram this copes with syncopated kicks and swung hats (hip-hop,
+ * lo-fi, breakbeats), because swing moves the off-beats but not the beats.
+ */
+export function tempoFromAutocorrelation(odf: Float32Array, frameRate: number, minBpm: number, maxBpm: number): number | null {
+    const n = odf.length;
+    if (n < frameRate * 6) return null;
+    let mean = 0;
+    for (let i = 0; i < n; i++) mean += odf[i];
+    mean /= n;
+    const x = new Float32Array(n);
+    for (let i = 0; i < n; i++) x[i] = odf[i] - mean;
+    const lagMin = Math.max(2, Math.floor((60 / maxBpm) * frameRate));
+    const lagMax = Math.min(Math.floor(n / 3), Math.ceil((60 / minBpm) * frameRate));
+    const ac = new Float64Array(2 * lagMax + 2);
+    for (let lag = lagMin; lag <= Math.min(2 * lagMax + 1, n - 1); lag++) {
+        let s = 0;
+        for (let i = 0; i + lag < n; i++) s += x[i] * x[i + lag];
+        ac[lag] = s / (n - lag);
+    }
+    // favour periods whose double is strong too (the bar / half-bar), with a gentle prior around 120 BPM
+    let best = -1;
+    let bestScore = -Infinity;
+    const score = (lag: number) => {
+        const bpm = (60 * frameRate) / lag;
+        const prior = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 120), 2));
+        return (ac[lag] + 0.5 * ac[2 * lag]) * prior;
+    };
+    for (let lag = lagMin; lag <= lagMax; lag++) {
+        const s = score(lag);
+        if (s > bestScore && ac[lag] >= ac[lag - 1] && ac[lag] >= ac[lag + 1]) {
+            bestScore = s;
+            best = lag;
+        }
+    }
+    if (best < 0 || bestScore <= 0) return null;
+    // parabolic interpolation for a sub-frame period
+    const a = ac[best - 1];
+    const b = ac[best];
+    const c = ac[best + 1];
+    const den = a - 2 * b + c;
+    const shift = den !== 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / den)) : 0;
+    return (60 * frameRate) / (best + shift);
+}
+
 /** Dynamic-programming beat tracker (Ellis 2007) for tracks without a steady grid. */
 function trackBeatsDP(env: Envelopes, period: number, onsetOdf: Float32Array | null = null): number[] {
     const fr = env.frameRate;
@@ -662,7 +709,20 @@ export function interpret(env: Envelopes, opts: SyncOptions = DEFAULT_SYNC): Int
     const onsets = onsetMode ? detectOnsets(env, opts.sensitivity) : null;
     const { times: kicks, strength: kickStrength } = onsets ?? detectKicks(env, opts.sensitivity);
 
-    const tempo = estimateTempo(kicks, kickStrength, opts.minBpm, opts.maxBpm, opts.bpmOverride);
+    let tempo = estimateTempo(kicks, kickStrength, opts.minBpm, opts.maxBpm, opts.bpmOverride);
+    // Syncopated kicks and swung hats (hip-hop, lo-fi, breakbeats) leave the kick
+    // tempo unsure: find the period from how the whole rhythm repeats instead,
+    // and line the grid up with all onsets (kicks, snares, hats).
+    if (!opts.bpmOverride && (!tempo || tempo.confidence < 0.45)) {
+        const all = onsets ?? detectOnsets(env, opts.sensitivity);
+        const acBpm = tempoFromAutocorrelation(all.odf, env.frameRate, opts.minBpm, opts.maxBpm);
+        const agrees = !!tempo && !!acBpm && Math.abs(tempo.bpm - acBpm) / acBpm < 0.02;
+        if (acBpm && !agrees && all.times.length >= 8) {
+            const rounded = Math.abs(acBpm - Math.round(acBpm)) < 0.35 ? Math.round(acBpm) : acBpm;
+            const { r, phase } = resultant(all.times, all.strength, 60 / rounded);
+            tempo = { bpm: rounded, phase, confidence: Math.max(r, 0.3) };
+        }
+    }
     const bpm = tempo?.bpm ?? 120;
     const period = 60 / bpm;
     const offset = opts.beatOffsetMs / 1000;
