@@ -57,7 +57,9 @@ export function Preview() {
                 )}
                 {preview.error && (
                     <div className="overlay error">
-                        <div className="overlay-msg">WebGL2 is required: {preview.error}</div>
+                        <div className="overlay-msg">
+                            {/shader|compile|link/i.test(preview.error) ? "This device's graphics driver could not start the renderer" : 'WebGL2 is required'}: {preview.error}
+                        </div>
                     </div>
                 )}
                 {isDemo && stage === 'ready' && !playing && (

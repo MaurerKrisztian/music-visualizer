@@ -75,7 +75,8 @@ vec3 fire(vec2 p, float height, float amount) {
         float xi = (fi - 1.5) / 1.5 * hs.x * 0.72;
         float act = mod(floor(uBeatN) + fi, 2.0) < 1.0 ? 1.0 : 0.45;
         float jh = uKick * act * (0.5 + 0.5 * uDrop) * (0.2 + height) * 1.6;
-        float wx = exp(-pow((p.x - xi) / (0.035 + y * 0.12), 2.0));
+        float jx = (p.x - xi) / (0.035 + y * 0.12);
+        float wx = exp(-jx * jx);
         float jn = fbm3(vec2((p.x - xi) * 8.0, y * 4.0 - uTime * 6.0));
         jets += wx * smoothstep(jh, 0.0, y - (jn - 0.5) * 0.18) * step(0.002, jh);
     }
@@ -673,7 +674,8 @@ vec3 glassLights(vec2 p, float blur) {
     vec2 hs = halfSize();
     float low = smoothstep(hs.y, -hs.y * 0.7, p.y);
     vec3 col = mix(uColB * 0.1 + 0.008, uColB * 0.2 + uColC * 0.06, low);
-    col += uColC * 0.06 * exp(-pow((p.y + hs.y * 0.35) * 3.0, 2.0));
+    float gy = (p.y + hs.y * 0.35) * 3.0;
+    col += uColC * 0.06 * exp(-gy * gy);
     for (int L = 0; L < 3; L++) {
         float fl = float(L);
         float cells = 2.4 + fl * 2.0;

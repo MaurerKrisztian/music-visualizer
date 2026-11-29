@@ -405,11 +405,12 @@ vec4 hudRings(vec2 p) {
     float rA = R + H * 1.05 + 0.024;
     float arc = smoothstep(w * 1.8 + aa, w * 1.8 - aa, abs(r - rA));
     if (arc > 0.0) {
-        float lev[3] = float[3](uBass, uMid, uHigh);
+        // (no array constructor here: some mobile GPU drivers reject float[3](...))
         for (int k = 0; k < 3; k++) {
             float fk = float(k);
+            float lev = k == 0 ? uBass : (k == 1 ? uMid : uHigh);
             float start = fract(uTime * (0.05 + 0.035 * fk) * (k == 1 ? -1.0 : 1.0) + fk / 3.0);
-            float lenA = 0.04 + 0.22 * clamp(lev[k], 0.0, 1.0);
+            float lenA = 0.04 + 0.22 * clamp(lev, 0.0, 1.0);
             float on = step(fract(a01 - start), lenA);
             col += (k == 0 ? uColA : (k == 1 ? uColB : uColC)) * arc * on * 1.1;
             alpha = max(alpha, arc * on);
@@ -523,7 +524,8 @@ float levelAt(float back) {
 // Voice ribbons: soft sine ribbons that swell with the spectrum, tapered at both ends.
 float ribbonY(float x, float amp, float fr, float ph) {
     float xc = clamp(x, 0.0, 1.0);
-    float env = pow(sin(PI * xc), 2.0);
+    float sn = max(sin(PI * xc), 0.0);
+    float env = sn * sn;
     return amp * env * sin(xc * fr + ph);
 }
 
@@ -606,7 +608,7 @@ vec4 ridges(vec2 p) {
     float aa = px() * 1.2;
     float thick = uSpThick * 0.45 + 0.001;
     float sx = uSpMirror > 0.5 ? abs(xr - 0.5) * 2.0 : xr;
-    float env = uSpMirror > 0.5 ? pow(sin(PI * xr), 2.5) : smoothstep(0.0, 0.15, xr) * smoothstep(1.0, 0.85, xr);
+    float env = uSpMirror > 0.5 ? pow(max(sin(PI * xr), 0.0), 2.5) : smoothstep(0.0, 0.15, xr) * smoothstep(1.0, 0.85, xr);
     for (int k = 0; k < N; k++) {
         float back = float(k) * 2.0 + par;
         float age = (back + uSpecPhase) * 0.5;
@@ -1249,7 +1251,8 @@ void main() {
     } else if (vShape > 1.5) {
         // soap bubble: thin rim, a highlight and a faint body
         float r = length(l);
-        shape = exp(-pow((r - 0.8) / 0.09, 2.0)) * 0.8 + exp(-dot2(l - vec2(-0.32, 0.34)) * 30.0) * 0.9 + smoothstep(0.85, 0.6, r) * 0.08;
+        float rd = (r - 0.8) / 0.09;
+        shape = exp(-rd * rd) * 0.8 + exp(-dot2(l - vec2(-0.32, 0.34)) * 30.0) * 0.9 + smoothstep(0.85, 0.6, r) * 0.08;
     } else if (vShape > 0.5) {
         shape = smoothstep(1.0, 0.78, max(abs(x), abs(y)));
     } else if (vStretch > 0.05) {
