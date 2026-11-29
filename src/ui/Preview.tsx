@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { exportAspect, preview } from '../app/preview';
 import { toggleFullscreen } from '../app/fullscreen';
-import { appStore, togglePlay } from '../app/session';
+import { appStore, loadAudio, togglePlay } from '../app/session';
 import { useProject, useStore } from '../project/store';
+
+/** Phones and tablets: no drag and drop, no Space key. */
+const TOUCH = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none)').matches;
 
 export function Preview() {
     const ref = useRef<HTMLCanvasElement>(null);
+    const audioInput = useRef<HTMLInputElement>(null);
     const [full, setFull] = useState(false);
     const aspect = useProject(exportAspect);
     const stage = useStore(appStore, (s) => s.stage);
@@ -63,8 +67,29 @@ export function Preview() {
                     </div>
                 )}
                 {isDemo && stage === 'ready' && !playing && (
-                    <div className="demo-pill">Demo track · drop your own music anywhere, or press Space to play</div>
+                    <button type="button" className="demo-pill" onClick={() => audioInput.current?.click()}>
+                        {TOUCH ? (
+                            <>
+                                Demo track · <b>tap here to open your own music</b>
+                            </>
+                        ) : (
+                            <>
+                                Demo track · <b>open your music</b> or drop it anywhere · Space plays
+                            </>
+                        )}
+                    </button>
                 )}
+                <input
+                    ref={audioInput}
+                    type="file"
+                    accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac,.opus"
+                    hidden
+                    onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) void loadAudio(f, f.name, { persist: true, autoMeta: true });
+                        e.target.value = '';
+                    }}
+                />
                 {exporting && <div className="overlay dim" />}
                 <button
                     type="button"

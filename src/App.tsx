@@ -188,10 +188,10 @@ export default function App() {
                     <button className="btn ghost" onClick={() => audioInput.current?.click()} title="Open an audio file (or drop it anywhere)">
                         Open audio
                     </button>
-                    <button className="icon-btn" onClick={() => projectStore.undo()} title="Undo (Ctrl+Z)">
+                    <button className="icon-btn keep" onClick={() => projectStore.undo()} title="Undo (Ctrl+Z)" aria-label="Undo">
                         <IconUndo />
                     </button>
-                    <button className="icon-btn" onClick={() => projectStore.redo()} title="Redo (Ctrl+Shift+Z)">
+                    <button className="icon-btn keep" onClick={() => projectStore.redo()} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
                         <IconRedo />
                     </button>
                     <button className="icon-btn" onClick={() => projectInput.current?.click()} title="Open project (Ctrl+O)">

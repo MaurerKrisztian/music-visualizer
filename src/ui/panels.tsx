@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { startPresetPreview, stopPresetPreview, warmPresetPreview } from '../app/hoverPreview';
-import { presetThumb, renderThumbs, subscribeThumbs, thumbsVersion } from '../app/thumbs';
+import { presetThumb, renderProjectThumb, renderThumbs, subscribeThumbs, thumbsVersion } from '../app/thumbs';
 import { appStore, loadAudio, loadDemo, loadLyricsFile, seek, toast } from '../app/session';
 import { assets } from '../project/assets';
+import { paletteFromImage } from '../project/coverPalette';
+import { addLook, listLooks, lookPreset, removeLook, subscribeLooks, type SavedLook } from '../project/looks';
 import { customFontList, ensureFont, FONTS } from '../project/fonts';
 import { applyPreset, PRESET_GROUPS, PRESETS, surprise, type Preset } from '../project/presets';
 import { projectStore, setProject, useProject, useStore } from '../project/store';
@@ -120,7 +122,7 @@ const NO_HOVER = typeof window !== 'undefined' && !!window.matchMedia?.('(hover:
  * plays the look live inside the card; on touch screens press and hold to
  * preview without applying, tap to apply.
  */
-function PresetCard({ preset, active, onApply }: { preset: Preset; active: boolean; onApply: () => void }) {
+function PresetCard({ preset, active, onApply, thumbUrl }: { preset: Preset; active: boolean; onApply: () => void; thumbUrl?: string | null }) {
     const swatch = useRef<HTMLSpanElement>(null);
     const timer = useRef(0);
     const held = useRef(false);
@@ -135,7 +137,7 @@ function PresetCard({ preset, active, onApply }: { preset: Preset; active: boole
         if (swatch.current) stopPresetPreview(swatch.current);
     };
     useEffect(() => end, []);
-    const thumb = presetThumb(preset.id);
+    const thumb = thumbUrl !== undefined ? thumbUrl : presetThumb(preset.id);
     return (
         <button
             className={`preset${active ? ' on' : ''}`}
@@ -187,8 +189,54 @@ function PresetCard({ preset, active, onApply }: { preset: Preset; active: boole
     );
 }
 
+/** A saved look: the card plus a delete button that asks once more before removing it. */
+function SavedLookCard({ look, active, onApply }: { look: SavedLook; active: boolean; onApply: (p: Preset) => void }) {
+    const [confirm, setConfirm] = useState(false);
+    const preset = lookPreset(look);
+    useEffect(() => {
+        if (!confirm) return;
+        const t = setTimeout(() => setConfirm(false), 3000);
+        return () => clearTimeout(t);
+    }, [confirm]);
+    return (
+        <div className="preset-wrap">
+            <PresetCard preset={preset} active={active} thumbUrl={look.thumb} onApply={() => onApply(preset)} />
+            <button
+                type="button"
+                className={`preset-del${confirm ? ' confirm' : ''}`}
+                title="Delete this saved look"
+                aria-label={confirm ? `Confirm deleting ${look.name}` : `Delete ${look.name}`}
+                onClick={() => (confirm ? removeLook(look.id) : setConfirm(true))}
+            >
+                {confirm ? 'Delete?' : '×'}
+            </button>
+        </div>
+    );
+}
+
 export function LookPanel() {
     const [active, setActive] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
+    const looks = useSyncExternalStore(subscribeLooks, listLooks);
+    const apply = (p: Preset) => {
+        projectStore.set(applyPreset(projectStore.get(), p));
+        setActive(p.id);
+        void ensureFont(String(p.patch.text?.font ?? 'Orbitron'));
+    };
+    const saveLook = async () => {
+        if (saving) return;
+        setSaving(true);
+        try {
+            const p = projectStore.get();
+            const thumb = await renderProjectThumb(p);
+            const { look, stored } = addLook(p, thumb);
+            setActive(look.id);
+            toast(stored ? `Saved as “${look.name}” in My looks.` : 'This browser would not store it, so the look is kept only until you close the page.', stored ? 'info' : 'error');
+            setTimeout(() => document.getElementById('pg-mine')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+        } finally {
+            setSaving(false);
+        }
+    };
     const interp = useStore(appStore, (s) => s.interp);
     const artist = useProject((p) => p.meta.artist);
     const title = useProject((p) => p.meta.title);
@@ -217,14 +265,34 @@ export function LookPanel() {
                 >
                     🎲 Surprise me
                 </button>
+                <button className="btn small" title="Save the current look (colours, scene, spectrum, effects, text style) to My looks" disabled={saving} onClick={() => void saveLook()}>
+                    {saving ? 'Saving…' : '＋ Save look'}
+                </button>
             </div>
             <div className="chips preset-jump">
+                {looks.length > 0 && (
+                    <button className="chip" onClick={() => document.getElementById('pg-mine')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                        My looks
+                    </button>
+                )}
                 {PRESET_GROUPS.map((g) => (
                     <button key={g.id} className="chip" onClick={() => document.getElementById(`pg-${g.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
                         {g.short}
                     </button>
                 ))}
             </div>
+            {looks.length > 0 && (
+                <div>
+                    <div className="preset-group" id="pg-mine">
+                        My looks
+                    </div>
+                    <div className="preset-grid">
+                        {looks.map((l) => (
+                            <SavedLookCard key={l.id} look={l} active={active === l.id} onApply={apply} />
+                        ))}
+                    </div>
+                </div>
+            )}
             {PRESET_GROUPS.map(({ id, title }) => ({ id, title, list: PRESETS.filter((p) => p.group === id) })).map(({ id, title, list }) => (
                 <div key={id}>
                     <div className="preset-group" id={`pg-${id}`}>
@@ -232,16 +300,7 @@ export function LookPanel() {
                     </div>
                     <div className="preset-grid">
                         {list.map((p) => (
-                            <PresetCard
-                                key={p.id}
-                                preset={p}
-                                active={active === p.id}
-                                onApply={() => {
-                                    projectStore.set(applyPreset(projectStore.get(), p));
-                                    setActive(p.id);
-                                    void ensureFont(String(p.patch.text?.font ?? 'Orbitron'));
-                                }}
-                            />
+                            <PresetCard key={p.id} preset={p} active={active === p.id} onApply={() => apply(p)} />
                         ))}
                     </div>
                 </div>
@@ -316,7 +375,7 @@ export function AudioPanel() {
                             </div>
                             <div>
                                 <b>{interp.kicks.length}</b>
-                                <span>kicks</span>
+                                <span>{interp.pulseSource === 'onsets' ? 'notes' : 'kicks'}</span>
                             </div>
                             <div>
                                 <b>{interp.drops.length}</b>
@@ -327,6 +386,7 @@ export function AudioPanel() {
                                 <span>grid fit</span>
                             </div>
                         </div>
+                        {interp.pulseSource === 'onsets' && <Hint>No kick drum in this track, so the visuals pulse on the notes instead (piano, guitar, vocals…).</Hint>}
                         <Hint>Double-click the timeline to add a drop the analysis missed, or to remove a wrong one.</Hint>
                         {editedDrops > 0 && (
                             <button
@@ -427,6 +487,28 @@ export function ScenePanel() {
                         />
                     ))}
                 </div>
+                <button
+                    className="btn small cover-colours"
+                    title="Pick the palette from your cover art or background image"
+                    onClick={() => {
+                        const p = projectStore.get();
+                        const img = assets.image(p.center.imageId) ?? assets.image(p.background.imageId);
+                        if (!img) {
+                            toast('Add your cover art first (Elements › Logo / cover, or Scene › Background › Image).');
+                            return;
+                        }
+                        const pal = paletteFromImage(img.source);
+                        if (!pal) return;
+                        projectStore.update((d) => {
+                            d.palette.a = pal[0];
+                            d.palette.b = pal[1];
+                            d.palette.c = pal[2];
+                        });
+                        toast('Colours matched to your cover art.');
+                    }}
+                >
+                    🎨 Match colours to cover art
+                </button>
                 <Toggle label="Drop colours" path="palette.dropColors" hint="Blend to a second palette when the track gets intense (drops)" />
                 {dropColors && (
                     <div className="palette-row">

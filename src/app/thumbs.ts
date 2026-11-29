@@ -6,6 +6,7 @@ import { Engine } from '../engine/engine';
 import { fontsVersion, fontWeight } from '../project/fonts';
 import { applyPreset, PRESETS } from '../project/presets';
 import { projectStore } from '../project/store';
+import type { Project } from '../project/types';
 import { engineImages } from './preview';
 import { appStore, getChannels, reactOptions } from './session';
 
@@ -27,6 +28,36 @@ export function thumbsVersion(): number {
 export function subscribeThumbs(fn: () => void): () => void {
     listeners.add(fn);
     return () => listeners.delete(fn);
+}
+
+/** A still of one project at the first drop of the loaded track, as a JPEG data URL (for saved looks). */
+export async function renderProjectThumb(project: Project): Promise<string | null> {
+    const st = appStore.get();
+    const channels = getChannels();
+    if (!st.env || !st.interp || !st.track || channels.length === 0) return null;
+    let engine: Engine | null = null;
+    try {
+        const canvas = document.createElement('canvas');
+        engine = new Engine(canvas, { preserveDrawingBuffer: true, loseContextOnDispose: true, fontWeight, fontsVersion });
+        engine.setSize(320, 180);
+        const fe = new FeatureExtractor({ channels, sampleRate: st.env.sampleRate, duration: st.track.duration });
+        fe.setAnalysis(st.env, st.interp);
+        const drop = st.interp.drops.length ? st.interp.drops[0] : Math.min(st.track.duration * 0.5, 20);
+        const tShow = Math.min(st.track.duration, drop + 0.42);
+        const p: Project = { ...project, fx: { ...project.fx, fadeIn: 0, fadeOut: 0 } };
+        const fps = 30;
+        let frame = 0;
+        for (let t = Math.max(0, tShow - 0.6); t <= tShow + 1e-6; t += 1 / fps) {
+            const f = fe.compute(t, 1 / fps, reactOptions(p));
+            engine.render(p, f, { time: t, dt: 1 / fps, rangeStart: 0, rangeEnd: st.track.duration, frame: frame++ }, engineImages(p));
+        }
+        return canvas.toDataURL('image/jpeg', 0.8);
+    } catch (e) {
+        console.warn('look thumbnail failed', e);
+        return null;
+    } finally {
+        engine?.dispose();
+    }
 }
 
 export async function renderThumbs(): Promise<void> {

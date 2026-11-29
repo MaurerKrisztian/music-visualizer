@@ -57,5 +57,7 @@ Every frame is a pure function of **(project settings, audio features at time t)
 - [ ] Batch export (16:9 and 9:16 in one go).
 - [ ] Render the export in a worker with OffscreenCanvas so the UI stays responsive.
 - [ ] More backgrounds (3D city fly-through, VHS tape).
-- [ ] Analysis tuned for music without a steady kick (classical, ambient, speech): onset- and vocal-driven pulses.
+- [x] Music without a kick drum: when the kick band carries little of the mix, pulses, tempo and intensity follow note onsets across the spectrum (unit tested on synthetic piano in three registers).
+- [x] Live preset preview on hover / press-and-hold, saved "My looks", palette from cover art, tappable demo hint and undo/redo on phones.
+- [ ] Onset pulses for spoken word (syllables), and per-section switching between kicks and onsets for tracks that mix both.
 - [ ] Tune kick/drop detection on a set of real hardstyle, rawstyle and uptempo tracks (so far tested on synthetic tracks and the demo).

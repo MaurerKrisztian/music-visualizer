@@ -4,9 +4,10 @@
 import { createDefaultProject, deepMerge } from './defaults';
 import type { Project } from './types';
 
-type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };
+export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };
 
-export type PresetGroup = 'hard' | 'electronic' | 'chill' | 'songs' | 'voice' | 'popular' | 'simple';
+/** 'mine' = the user's saved looks (see looks.ts), shown above the built-in groups. */
+export type PresetGroup = 'mine' | 'hard' | 'electronic' | 'chill' | 'songs' | 'voice' | 'popular' | 'simple';
 
 /** Gallery headings, in display order (short = label of the jump chip). */
 export const PRESET_GROUPS: { id: PresetGroup; title: string; short: string }[] = [

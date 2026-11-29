@@ -81,6 +81,11 @@ export interface Interpretation {
     beats: Float32Array;
     /** Index into beats of the first bar start. */
     downbeat: number;
+    /**
+     * What the pulses ("kicks") follow: the kick drum, or note onsets across the
+     * spectrum for music without one (piano, guitar, strings, vocals).
+     */
+    pulseSource: 'kicks' | 'onsets';
     drops: Float32Array;
     dropStrength: Float32Array;
     /** Flat [start0, end0, start1, end1, ...] */
@@ -387,6 +392,96 @@ export function detectKicks(env: Envelopes, sensitivity: number): KickResult {
     return { times, strength };
 }
 
+/**
+ * Level of the kick band (30-150 Hz) relative to the whole mix, in dB, over the
+ * loud parts. Music with a kick drum sits around -10 dB; piano, strings,
+ * guitar or vocals without drums and bass sit far lower, and then the kick
+ * detector only sees leakage and noise.
+ */
+export function kickBandShare(env: Envelopes): number {
+    const k: number[] = [];
+    for (let i = 0; i < env.frames; i++) if (env.fullDb[i] > env.refDb - 20) k.push(env.kickDb[i]);
+    if (k.length < 10) return 0;
+    return percentile(k, 0.95) - env.refDb;
+}
+
+/**
+ * Note onsets anywhere in the spectrum (positive flux of the band envelopes),
+ * for music without a kick drum: piano, guitar, strings, vocals.
+ */
+export function detectOnsets(env: Envelopes, sensitivity: number): KickResult & { odf: Float32Array } {
+    const fr = env.frameRate;
+    const n = env.frames;
+    const sens = clamp(sensitivity);
+    const bands = [env.bass, env.lowMid, env.mid, env.high];
+    const wts = [0.8, 1, 1, 0.6];
+    const raw = new Float32Array(n);
+    for (let i = 2; i < n; i++) {
+        let s = 0;
+        for (let b = 0; b < bands.length; b++) s += wts[b] * Math.max(0, bands[b][i] - bands[b][i - 2]);
+        raw[i] = s;
+    }
+    const odf = new Float32Array(n);
+    for (let i = 1; i < n - 1; i++) odf[i] = 0.25 * raw[i - 1] + 0.5 * raw[i] + 0.25 * raw[i + 1];
+
+    const L = Math.max(1, Math.round(fr));
+    const ps = new Float64Array(n + 1);
+    const ps2 = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) {
+        ps[i + 1] = ps[i] + odf[i];
+        ps2[i + 1] = ps2[i] + odf[i] * odf[i];
+    }
+    const k = 1.9 - 1.3 * sens;
+    // band levels are normalised over ~36 dB, so 0.05 is a rise of roughly 2 dB
+    const absMin = 0.07 - 0.04 * sens;
+    const W = Math.max(1, Math.round(0.04 * fr));
+    const minGap = 0.09 * fr;
+    const gateDb = env.refDb - 38;
+
+    type Cand = { i: number; v: number; lvl: number };
+    const cands: Cand[] = [];
+    for (let i = 2; i < n; i++) {
+        const v = odf[i];
+        if (v < absMin) continue;
+        const a = Math.max(0, i - L);
+        const b = Math.min(n, i + L + 1);
+        const cnt = b - a;
+        const mean = (ps[b] - ps[a]) / cnt;
+        const varr = Math.max(0, (ps2[b] - ps2[a]) / cnt - mean * mean);
+        if (v < mean + k * Math.sqrt(varr)) continue;
+        let isMax = true;
+        for (let j = Math.max(0, i - W); j <= Math.min(n - 1, i + W); j++) {
+            if (j < i ? odf[j] >= v : odf[j] > v) {
+                isMax = false;
+                break;
+            }
+        }
+        if (!isMax) continue;
+        let lvl = -200;
+        for (let j = i; j <= Math.min(n - 1, i + W); j++) lvl = Math.max(lvl, env.fullDb[j]);
+        if (lvl < gateDb) continue;
+        cands.push({ i, v, lvl });
+    }
+    const kept: Cand[] = [];
+    for (const c of cands) {
+        const last = kept[kept.length - 1];
+        if (last && c.i - last.i < minGap) {
+            if (c.v > last.v) kept[kept.length - 1] = c;
+        } else {
+            kept.push(c);
+        }
+    }
+    const vRef = Math.max(1e-3, percentile(kept.map((c) => c.v), 0.9));
+    const times = new Float32Array(kept.length);
+    const strength = new Float32Array(kept.length);
+    kept.forEach((c, idx) => {
+        times[idx] = Math.max(0, (c.i - 0.5) / fr);
+        const lv = clamp((c.lvl - gateDb) / 38);
+        strength[idx] = clamp(0.35 * lv + 0.65 * clamp(c.v / vRef), 0.12, 1);
+    });
+    return { times, strength, odf };
+}
+
 export interface TempoEstimate {
     bpm: number;
     phase: number; // time of a beat, in [0, period)
@@ -499,14 +594,14 @@ export function estimateTempo(
 }
 
 /** Dynamic-programming beat tracker (Ellis 2007) for tracks without a steady grid. */
-function trackBeatsDP(env: Envelopes, period: number): number[] {
+function trackBeatsDP(env: Envelopes, period: number, onsetOdf: Float32Array | null = null): number[] {
     const fr = env.frameRate;
     const n = env.frames;
     const db = env.kickDb;
     const odf = new Float32Array(n);
     let mean = 0;
     for (let i = 2; i < n; i++) {
-        odf[i] = Math.max(0, db[i] - db[i - 2]);
+        odf[i] = onsetOdf ? onsetOdf[i] : Math.max(0, db[i] - db[i - 2]);
         mean += odf[i];
     }
     mean /= Math.max(1, n);
@@ -556,9 +651,16 @@ function meanRange(arr: Float32Array | number[], a: number, b: number): number {
     return s / (hi - lo);
 }
 
+/** Below this kick-band share (dB) the pulses follow note onsets instead of the kick drum. */
+export const ONSET_SHARE_DB = -15;
+
 export function interpret(env: Envelopes, opts: SyncOptions = DEFAULT_SYNC): Interpretation {
     const duration = env.duration;
-    const { times: kicks, strength: kickStrength } = detectKicks(env, opts.sensitivity);
+    // Music without a kick drum (and without much bass) would only give the kick
+    // detector leakage and noise: follow note onsets across the spectrum instead.
+    const onsetMode = kickBandShare(env) < ONSET_SHARE_DB;
+    const onsets = onsetMode ? detectOnsets(env, opts.sensitivity) : null;
+    const { times: kicks, strength: kickStrength } = onsets ?? detectKicks(env, opts.sensitivity);
 
     const tempo = estimateTempo(kicks, kickStrength, opts.minBpm, opts.maxBpm, opts.bpmOverride);
     const bpm = tempo?.bpm ?? 120;
@@ -573,7 +675,7 @@ export function interpret(env: Envelopes, opts: SyncOptions = DEFAULT_SYNC): Int
         while (first < -0.08 * period) first += period;
         for (let t = first; t < duration; t += period) beatList.push(t);
     } else if (tempo) {
-        beatList = trackBeatsDP(env, period).map((t) => t + offset).filter((t) => t >= 0 && t < duration);
+        beatList = trackBeatsDP(env, period, onsets?.odf ?? null).map((t) => t + offset).filter((t) => t >= 0 && t < duration);
     } else {
         beatList = [];
         for (let t = offset >= 0 ? offset : offset + period; t < duration; t += period) beatList.push(t);
@@ -697,7 +799,8 @@ export function interpret(env: Envelopes, opts: SyncOptions = DEFAULT_SYNC): Int
     const intensity = new Float32Array(iN);
     for (let i = 0; i < iN; i++) {
         const kd = clamp(densS[i] / (expected * 0.85));
-        intensity[i] = clamp(0.08 + 0.6 * kd + 0.32 * energyS[i] * energyS[i]);
+        // with note onsets, loudness (crescendos) matters more than how busy the notes are
+        intensity[i] = onsetMode ? clamp(0.08 + 0.3 * kd + 0.62 * energyS[i]) : clamp(0.08 + 0.6 * kd + 0.32 * energyS[i] * energyS[i]);
     }
 
     return {
@@ -708,6 +811,7 @@ export function interpret(env: Envelopes, opts: SyncOptions = DEFAULT_SYNC): Int
         bpmConfidence: tempo?.confidence ?? 0,
         beats,
         downbeat,
+        pulseSource: onsetMode ? 'onsets' : 'kicks',
         drops: Float32Array.from(drops),
         dropStrength: Float32Array.from(dropStrength),
         builds: Float32Array.from(builds),

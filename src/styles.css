@@ -236,11 +236,19 @@ button {
     background: rgba(8, 9, 16, 0.72);
     border: 1px solid var(--line2);
     color: var(--muted);
+    font: inherit;
     font-size: 12px;
     max-width: calc(100% - 24px);
     text-align: center;
-    pointer-events: none;
+    cursor: pointer;
     backdrop-filter: blur(4px);
+}
+.demo-pill b {
+    color: var(--accent);
+    font-weight: 600;
+}
+.demo-pill:hover {
+    border-color: var(--accent);
 }
 .overlay.dim {
     background: rgba(5, 6, 12, 0.55);
@@ -707,6 +715,53 @@ input[type='color']::-webkit-color-swatch {
 .preset-group {
     scroll-margin-top: 8px;
 }
+.preset-wrap {
+    position: relative;
+    display: flex;
+}
+.preset-wrap > .preset {
+    flex: 1;
+    min-width: 0;
+}
+.preset-del {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 2;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(8, 9, 16, 0.7);
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.preset-wrap:hover .preset-del,
+.preset-del:focus-visible,
+.preset-del.confirm {
+    opacity: 1;
+}
+.preset-del.confirm {
+    background: var(--danger);
+    border-color: var(--danger);
+    font-size: 11px;
+    font-weight: 700;
+}
+@media (hover: none) {
+    .preset-del {
+        opacity: 0.9;
+    }
+}
+.cover-colours {
+    align-self: flex-start;
+    margin: 2px 0 4px;
+}
 .preset-jump {
     margin-top: 10px;
 }
@@ -1027,6 +1082,14 @@ input[type='color']::-webkit-color-swatch {
     .actions .icon-btn {
         display: none;
     }
+    /* undo / redo stay reachable on phones */
+    .actions .icon-btn.keep {
+        display: grid;
+        width: 32px;
+    }
+    .actions {
+        gap: 2px;
+    }
     .timeline {
         margin: 6px 10px 10px;
     }
@@ -1154,5 +1217,10 @@ input[type='color']::-webkit-color-swatch {
     }
     .section.flash {
         animation: none;
+    }
+}
+@media (max-width: 400px) {
+    .brand-name {
+        display: none;
     }
 }

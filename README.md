@@ -6,7 +6,7 @@ A browser music visualizer for **any genre and for podcasts**: hard dance (hards
 
 ## Features
 
-- **Track analysis** (Web Worker): kick detection, BPM and beat grid, downbeats, build-ups and drops, plus an intensity curve. Double-click the timeline to add or remove a drop by hand.
+- **Track analysis** (Web Worker): kick detection, BPM and beat grid, downbeats, build-ups and drops, plus an intensity curve. Music without a kick drum (piano, guitar, strings, vocals) is detected and the visuals pulse on its note onsets instead. Double-click the timeline to add or remove a drop by hand.
 - **WebGL2 engine** with:
   - 23 backgrounds in four groups:
     - your picture: cover art with blur, kick zoom, drift and kaleidoscope
@@ -30,6 +30,8 @@ A browser music visualizer for **any genre and for podcasts**: hard dance (hards
     - VHS tape, old film (sepia, dust and scratches), pixelate (8-bit) and film grain
 - **Section-aware dynamics**: calm breakdowns, tension that builds into the drop, and maximum impact on the drop. An optional **drop scene** switches the background (and palette) the moment the kicks come back.
 - **50 presets** in seven groups. The gallery thumbnails are rendered from your own track, and resting the mouse on a look plays it live in its card (press and hold on phones), in sync with the music when the track is playing.
+- **My looks**: save the current look (colours, scene, spectrum, effects, text style) to your own gallery group in this browser, with a thumbnail.
+- **Colours from cover art**: one click picks a matching palette from your cover or background image.
   - **Hard dance:** Euphoric, Rawstyle, Uptempo Terror, Frenchcore, Gabber, Mainstage Pyro, Hyperspace
   - **Electronic and club:** Layered Halo, Synthwave, Techno Ridges, Deep House Lounge, Digital Rain, 8-Bit Arcade
   - **Chill, lo-fi and ambient:** Liquid Nebula, Lo-fi Rain, Northern Lights, Starry Night, Sunset Ocean, Mandala, Snowy Night, Dreamy Clouds

@@ -140,3 +140,53 @@ export function synthTrack(opts: SynthOptions): SynthResult {
 
     return { mono: out, sampleRate: sr, kickTimes, dropTimes, duration: out.length / sr };
 }
+
+export interface PianoOptions {
+    bpm: number;
+    bars: number;
+    /** pitch multiplier (2 = an octave up) */
+    pitch?: number;
+    sampleRate?: number;
+    seed?: number;
+}
+
+/**
+ * Piano-like test music without drums or low end: decaying harmonic notes on
+ * every beat, some chord tones and off-beat eighths, varying velocity.
+ */
+export function synthPiano(opts: PianoOptions): { mono: Float32Array; sampleRate: number; noteTimes: number[]; duration: number } {
+    const sr = opts.sampleRate ?? 44100;
+    const beat = 60 / opts.bpm;
+    const duration = opts.bars * 4 * beat + 1.5;
+    const out = new Float32Array(Math.ceil(duration * sr));
+    const rnd = mulberry32(opts.seed ?? 11);
+    const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25].map((f) => f * (opts.pitch ?? 1));
+    const noteTimes: number[] = [];
+    const addNote = (t0: number, f: number, amp: number) => {
+        const start = Math.round(t0 * sr);
+        const len = Math.round(1.6 * sr);
+        const w = (2 * Math.PI * f) / sr;
+        for (let i = 0; i < len && start + i < out.length; i++) {
+            const t = i / sr;
+            const env = (t < 0.004 ? t / 0.004 : 1) * Math.exp(-t / 0.45);
+            const s = Math.sin(w * i) + 0.5 * Math.sin(2 * w * i) * Math.exp(-t / 0.25) + 0.25 * Math.sin(3 * w * i) * Math.exp(-t / 0.15);
+            out[start + i] += amp * env * s * 0.3;
+        }
+    };
+    for (let b = 0; b < opts.bars * 4; b++) {
+        const t = 0.25 + b * beat;
+        const accent = b % 4 === 0 ? 1 : 0.7;
+        const f = scale[Math.floor(rnd() * scale.length)];
+        addNote(t, f, accent * (0.75 + 0.25 * rnd()));
+        if (rnd() < 0.3) addNote(t, f * 1.5, 0.5 * accent);
+        noteTimes.push(t);
+        if (rnd() < 0.25) {
+            addNote(t + beat / 2, scale[Math.floor(rnd() * scale.length)], 0.55);
+            noteTimes.push(t + beat / 2);
+        }
+    }
+    let peak = 1e-6;
+    for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+    for (let i = 0; i < out.length; i++) out[i] *= 0.8 / peak;
+    return { mono: out, sampleRate: sr, noteTimes, duration };
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeMono, applyDropEdits, DEFAULT_SYNC } from './analysis';
-import { synthTrack, type SynthPart } from './synth';
+import { synthPiano, synthTrack, type SynthPart } from './synth';
 
 function matchKicks(detected: Float32Array, truth: number[], tol = 0.025) {
     let hit = 0;
@@ -31,6 +31,7 @@ describe('analysis', () => {
     it('detects hardstyle kicks, tempo and the drop at 150 BPM', () => {
         const s = synthTrack({ bpm: 150, parts: hardstyle });
         const { interp } = analyzeMono(s.mono, s.sampleRate);
+        expect(interp.pulseSource).toBe('kicks');
         const m = matchKicks(interp.kicks, s.kickTimes);
         expect(m.recall).toBeGreaterThan(0.95);
         expect(m.precision).toBeGreaterThan(0.95);
@@ -114,6 +115,19 @@ describe('analysis', () => {
         const s = synthTrack({ bpm: 128, kickTail: 0.2, parts: [{ bars: 16, kicks: true, hats: true, pads: true }] });
         const { interp } = analyzeMono(s.mono, s.sampleRate);
         expect(Math.abs(interp.bpm - 128)).toBeLessThan(0.3);
+        expect(interp.pulseSource).toBe('kicks');
+    });
+
+    it.each([1, 2, 3])('follows note onsets in music without a kick drum (piano, pitch x%s)', (pitch) => {
+        const s = synthPiano({ bpm: 100, bars: 16, pitch });
+        const { interp } = analyzeMono(s.mono, s.sampleRate);
+        expect(interp.pulseSource).toBe('onsets');
+        const m = matchKicks(interp.kicks, s.noteTimes, 0.02);
+        expect(m.recall).toBeGreaterThan(0.95);
+        expect(m.precision).toBeGreaterThan(0.95);
+        expect(Math.abs(interp.bpm - 100)).toBeLessThan(0.5);
+        // a steady piano piece has no fake drops (no random flashes or scene switches)
+        expect(interp.drops.length).toBe(0);
     });
 
     it('respects a manual BPM override and offset', () => {
