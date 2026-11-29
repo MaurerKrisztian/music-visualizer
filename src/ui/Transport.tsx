@@ -17,12 +17,13 @@ const SECTION_LABEL: Record<string, string> = {
 export function Transport() {
     const playing = useStore(appStore, (s) => s.playing);
     const duration = useStore(appStore, (s) => s.track?.duration ?? 0);
-    const bpm = useStore(appStore, (s) => s.interp?.bpm ?? 0);
     const ready = useStore(appStore, (s) => s.stage === 'ready');
+    const isLive = useStore(appStore, (s) => !!s.live);
     const timeRef = useRef<HTMLSpanElement>(null);
     const ledRef = useRef<HTMLSpanElement>(null);
     const beatRef = useRef<HTMLSpanElement>(null);
     const secRef = useRef<HTMLSpanElement>(null);
+    const bpmRef = useRef<HTMLSpanElement>(null);
     const playRef = useRef<HTMLButtonElement>(null);
     const [vol, setVol] = useState(0.9);
 
@@ -33,7 +34,12 @@ export function Transport() {
             raf = requestAnimationFrame(tick);
             if (playRef.current) playRef.current.style.setProperty('--k', live.kick.toFixed(3));
             const t = player.playing ? live.time : player.currentTime;
-            if (timeRef.current) timeRef.current.textContent = formatTime(t, true);
+            if (timeRef.current) timeRef.current.textContent = live.isLive ? '● LIVE' : formatTime(t, true);
+            if (bpmRef.current) {
+                const bpm = live.isLive ? live.bpm : appStore.get().interp?.bpm ?? 0;
+                const txt = bpm ? `${bpm.toFixed(bpm % 1 && !live.isLive ? 1 : 0)} BPM` : '— BPM';
+                if (bpmRef.current.textContent !== txt) bpmRef.current.textContent = txt;
+            }
             if (ledRef.current) ledRef.current.style.opacity = String(0.15 + 0.85 * live.kick);
             if (beatRef.current) beatRef.current.style.transform = `scaleX(${live.beatPhase.toFixed(3)})`;
             if (secRef.current && live.section !== lastSection) {
@@ -55,9 +61,9 @@ export function Transport() {
             <button ref={playRef} className="play" onClick={() => void togglePlay()} disabled={!ready} title="Play / pause (Space)">
                 {playing ? <IconPause /> : <IconPlay />}
             </button>
-            <div className="time">
+            <div className={`time${isLive ? ' is-live' : ''}`}>
                 <span ref={timeRef}>0:00.0</span>
-                <span className="dur"> / {formatTime(duration)}</span>
+                {!isLive && <span className="dur"> / {formatTime(duration)}</span>}
             </div>
             <button className="btn ghost small" onClick={() => seek(Math.max(0, player.currentTime - 5))} title="Back 5 s (←)">
                 −5s
@@ -71,7 +77,9 @@ export function Transport() {
                 <span className="beat">
                     <i ref={beatRef} />
                 </span>
-                <span className="bpm">{bpm ? `${bpm.toFixed(bpm % 1 ? 1 : 0)} BPM` : '— BPM'}</span>
+                <span className="bpm" ref={bpmRef}>
+                    — BPM
+                </span>
                 <span className="section" ref={secRef} />
             </div>
             <label className="volume" title="Preview volume">

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { exportAspect, preview } from '../app/preview';
 import { toggleFullscreen } from '../app/fullscreen';
-import { appStore, loadAudio, togglePlay } from '../app/session';
+import { appStore, loadAudio, stopLive, togglePlay } from '../app/session';
 import { useProject, useStore } from '../project/store';
 
 /** Phones and tablets: no drag and drop, no Space key. */
@@ -18,6 +18,7 @@ export function Preview() {
     const exporting = useStore(appStore, (s) => s.exporting);
     const isDemo = useStore(appStore, (s) => !!s.track?.isDemo);
     const playing = useStore(appStore, (s) => s.playing);
+    const liveSource = useStore(appStore, (s) => s.live?.source ?? null);
 
     useEffect(() => {
         if (!ref.current) return;
@@ -42,7 +43,7 @@ export function Preview() {
     return (
         <div className="preview-wrap">
             <div className="preview-stage" style={{ ['--ar' as string]: String(aspect) }}>
-                <canvas ref={ref} className="preview-canvas" onClick={() => void togglePlay()} />
+                <canvas ref={ref} className="preview-canvas" onClick={() => !appStore.get().live && void togglePlay()} />
                 {busy && (
                     <div className="overlay">
                         <div className="spinner" />
@@ -66,7 +67,12 @@ export function Preview() {
                         </div>
                     </div>
                 )}
-                {isDemo && stage === 'ready' && !playing && (
+                {liveSource && (
+                    <button type="button" className="live-pill" onClick={() => stopLive()} title="Stop live mode">
+                        <i /> LIVE · {liveSource === 'mic' ? 'microphone' : 'computer sound'} · <b>Stop</b>
+                    </button>
+                )}
+                {isDemo && stage === 'ready' && !playing && !liveSource && (
                     <button type="button" className="demo-pill" onClick={() => audioInput.current?.click()}>
                         {TOUCH ? (
                             <>

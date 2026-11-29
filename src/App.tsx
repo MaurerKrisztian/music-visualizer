@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { appStore, loadAudio, loadLyricsFile, player, restoreSession, seek, startAutosave, toast, togglePlay } from './app/session';
+import { appStore, loadAudio, loadLyricsFile, player, restoreSession, seek, startAutosave, startLive, stopLive, toast, togglePlay } from './app/session';
+import { canShareComputerAudio } from './audio/liveInput';
 import { isArtifactView, safeFileName, saveFile } from './export/settings';
 import { assets } from './project/assets';
 import { ensureFont } from './project/fonts';
@@ -28,6 +29,20 @@ const isImage = (f: File) => f.type.startsWith('image/');
 const isFont = (f: File) => /\.(ttf|otf|woff2?)$/i.test(f.name);
 const isProject = (f: File) => /\.(canvasbeats|json)$/i.test(f.name);
 const isLyrics = (f: File) => /\.(lrc|srt)$/i.test(f.name);
+
+/** Header shortcut for live mode (computer sound where possible, else the microphone). */
+function LiveButton() {
+    const on = useStore(appStore, (s) => !!s.live);
+    return (
+        <button
+            className={`btn ghost live-btn${on ? ' on' : ''}`}
+            onClick={() => (on ? stopLive() : void startLive(canShareComputerAudio() ? 'screen' : 'mic'))}
+            title={on ? 'Stop live mode' : 'Live: react to whatever this computer plays (or the microphone)'}
+        >
+            {on ? '■ Stop live' : '● Live'}
+        </button>
+    );
+}
 
 async function handleFiles(files: FileList | File[]) {
     for (const f of Array.from(files)) {
@@ -185,6 +200,7 @@ export default function App() {
                     {track ? track.name : ''}
                 </div>
                 <div className="actions">
+                    <LiveButton />
                     <button className="btn ghost" onClick={() => audioInput.current?.click()} title="Open an audio file (or drop it anywhere)">
                         Open audio
                     </button>

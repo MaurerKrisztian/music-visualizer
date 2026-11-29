@@ -6,9 +6,13 @@ import { assets } from '../project/assets';
 import { fontsVersion, fontWeight, onFontsChanged } from '../project/fonts';
 import { projectStore } from '../project/store';
 import { RESOLUTIONS, type Project } from '../project/types';
-import { appStore, getExtractor, player, reactOptions } from './session';
+import { appStore, getExtractor, liveFrame, liveStatus, player, reactOptions } from './session';
 
 export interface LiveInfo {
+    /** true while live mode (computer sound / microphone) drives the preview */
+    isLive: boolean;
+    /** tempo in live mode, 0 while it is still locking on */
+    bpm: number;
     time: number;
     kick: number;
     energy: number;
@@ -18,7 +22,7 @@ export interface LiveInfo {
     scale: number;
 }
 
-export const live: LiveInfo = { time: 0, kick: 0, energy: 0, section: '', beatPhase: 0, fps: 0, scale: 1 };
+export const live: LiveInfo = { isLive: false, bpm: 0, time: 0, kick: 0, energy: 0, section: '', beatPhase: 0, fps: 0, scale: 1 };
 
 export function exportAspect(p: Project): number {
     const r = RESOLUTIONS[p.export.resolution] ?? RESOLUTIONS['1080p'];
@@ -110,22 +114,38 @@ class PreviewController {
         const realDt = Math.min(0.1, (now - this.lastNow) / 1000);
         this.lastNow = now;
         const p = projectStore.get();
-        const ex = getExtractor();
-        if (!ex) return;
-        this.resize(p);
-        const playing = player.playing;
-        const t = playing ? Math.max(0, player.visualTime + p.sync.previewOffsetMs / 1000) : player.currentTime;
-        if (!playing && !this.dirty && Math.abs(t - this.lastT) < 1e-6) return;
-        this.dirty = false;
-        const dt = playing ? realDt : 0;
-        if (Math.abs(t - this.lastT) > 0.3 || t < this.lastT) ex.reset();
-        this.lastT = t;
-        const f: Features = ex.compute(t, dt, reactOptions(p));
-        const duration = appStore.get().track?.duration ?? 0;
-        // fades only while playing (and in exports) so a paused frame is never black
-        const rangeStart = playing ? 0 : -1e6;
-        const rangeEnd = playing ? duration || 1 : 1e6;
-        engine.render(p, f, { time: t, dt, rangeStart, rangeEnd, frame: this.frame++ }, engineImages(p));
+        let playing = player.playing;
+        let t: number;
+        let f: Features;
+        const lf = liveFrame(realDt, p);
+        if (lf) {
+            // live mode: the newest sound of the computer / microphone, no timeline, no fades
+            this.resize(p);
+            this.dirty = false;
+            playing = true;
+            t = lf.time;
+            f = lf;
+            this.lastT = -1;
+            engine.render(p, f, { time: t, dt: realDt, rangeStart: -1e6, rangeEnd: 1e6, frame: this.frame++ }, engineImages(p));
+        } else {
+            const ex = getExtractor();
+            if (!ex) return;
+            this.resize(p);
+            t = playing ? Math.max(0, player.visualTime + p.sync.previewOffsetMs / 1000) : player.currentTime;
+            if (!playing && !this.dirty && Math.abs(t - this.lastT) < 1e-6) return;
+            this.dirty = false;
+            const dt = playing ? realDt : 0;
+            if (Math.abs(t - this.lastT) > 0.3 || t < this.lastT) ex.reset();
+            this.lastT = t;
+            f = ex.compute(t, dt, reactOptions(p));
+            const duration = appStore.get().track?.duration ?? 0;
+            // fades only while playing (and in exports) so a paused frame is never black
+            const rangeStart = playing ? 0 : -1e6;
+            const rangeEnd = playing ? duration || 1 : 1e6;
+            engine.render(p, f, { time: t, dt, rangeStart, rangeEnd, frame: this.frame++ }, engineImages(p));
+        }
+        live.isLive = !!lf;
+        live.bpm = lf ? liveStatus()?.bpm ?? 0 : 0;
 
         live.time = t;
         live.kick = f.kick;

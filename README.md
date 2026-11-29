@@ -28,6 +28,7 @@ A browser music visualizer for **any genre and for podcasts**: hard dance (hards
     - beat-synced camera cuts, living camera drift, a camera roll into each drop, dreamy breakdown blur
     - glitch, chromatic aberration, strobe, trails
     - VHS tape, old film (sepia, dust and scratches), pixelate (8-bit) and film grain
+- **Live mode**: react to whatever the computer plays (YouTube, Spotify, games) by sharing the screen or a tab with its sound in Chrome / Edge, or to the microphone (also on phones). Every new sample is analysed in 5 ms steps: kicks or note onsets show up within a frame, the tempo locks on after a few seconds and drops are recognised when the beat comes back. Live mode is for watching; videos are made from a loaded track.
 - **Section-aware dynamics**: calm breakdowns, tension that builds into the drop, and maximum impact on the drop. An optional **drop scene** switches the background (and palette) the moment the kicks come back.
 - **50 presets** in seven groups. The gallery thumbnails are rendered from your own track, and resting the mouse on a look plays it live in its card (press and hold on phones), in sync with the music when the track is playing.
 - **My looks**: save the current look (colours, scene, spectrum, effects, text style) to your own gallery group in this browser, with a thumbnail.

@@ -3,7 +3,9 @@
 
 import { applyDropEdits, DEFAULT_SYNC, interpret, type Envelopes, type Interpretation, type SyncOptions } from '../audio/analysis';
 import { analyzeInWorker, decodeAudioFile } from '../audio/decode';
-import { DEFAULT_REACT, FeatureExtractor, type ReactOptions } from '../audio/features';
+import { DEFAULT_REACT, FeatureExtractor, type Features, type ReactOptions } from '../audio/features';
+import { LiveFeatures } from '../audio/liveFeatures';
+import { LiveInput, NoAudioSharedError, type LiveSource } from '../audio/liveInput';
 import { Player } from '../audio/player';
 import { assets } from '../project/assets';
 import { createDefaultProject, normalizeProject } from '../project/defaults';
@@ -33,6 +35,8 @@ export interface AppState {
     exporting: boolean;
     tab: string;
     toast: { text: string; kind: 'info' | 'error'; id: number } | null;
+    /** Live mode: the visuals react to the computer's sound or the microphone instead of the track. */
+    live: { source: LiveSource } | null;
 }
 
 export const appStore = new Store<AppState>({
@@ -46,6 +50,7 @@ export const appStore = new Store<AppState>({
     exporting: false,
     tab: 'look',
     toast: null,
+    live: null,
 }, false, false);
 
 export const player = new Player();
@@ -120,6 +125,7 @@ export function parseTrackName(fileName: string): { artist: string; title: strin
 
 export async function loadAudio(blob: Blob, name: string, opts: { isDemo?: boolean; persist?: boolean; autoMeta?: boolean } = {}): Promise<void> {
     const token = ++loadToken;
+    stopLive(false);
     if (blob.size > 250 * 1024 * 1024) toast('Very large file: long DJ mixes can run out of browser memory. Tracks under ~20 minutes work best.');
     player.pause();
     appStore.update((s) => {
@@ -202,6 +208,8 @@ projectStore.subscribe(() => {
 });
 
 export async function togglePlay(): Promise<void> {
+    // playing the track ends live mode
+    if (appStore.get().live) stopLive(false);
     if (!player.hasAudio) return;
     if (player.playing) {
         player.pause();
@@ -304,4 +312,80 @@ export function toggleDropAt(t: number): void {
         p.sync.addedDrops = added;
         p.sync.removedDrops = removed;
     });
+}
+
+// ---------------------------------------------------------------------------
+// Live mode: react to the computer's sound (screen / tab sharing) or the microphone
+// ---------------------------------------------------------------------------
+
+let liveInput: LiveInput | null = null;
+let liveFeatures: LiveFeatures | null = null;
+/** audio clock (AudioContext.currentTime) when live mode started, and at the last frame */
+let liveStart = 0;
+let liveLast = 0;
+
+/** Starts live mode. Call it straight from a click: the browser asks for the source. */
+export async function startLive(kind: LiveSource): Promise<void> {
+    stopLive(false);
+    if (player.playing) {
+        player.pause();
+        appStore.update((s) => void (s.playing = false), false);
+    }
+    // ~1/3 s of audio per read, so even slow frames do not drop any sound between them
+    const input = new LiveInput((sr) => (sr > 60000 ? 32768 : 16384));
+    liveInput = input;
+    try {
+        await input.open(kind);
+    } catch (e) {
+        input.close();
+        if (liveInput === input) liveInput = null;
+        const name = (e as { name?: string } | null)?.name;
+        if (e instanceof NoAudioSharedError) {
+            toast('No sound was shared. Choose "Entire screen" and tick "Share system audio", or a tab with "Share tab audio" on.', 'error');
+        } else if (name === 'NotAllowedError' || name === 'AbortError') {
+            toast(kind === 'mic' ? 'Microphone access was not allowed.' : 'Sharing was cancelled.', kind === 'mic' ? 'error' : 'info');
+        } else if (name === 'NotFoundError') {
+            toast('No microphone was found.', 'error');
+        } else if (name === 'NotSupportedError' || name === 'TypeError') {
+            toast(kind === 'mic' ? 'This browser cannot use the microphone here.' : 'This browser cannot share its sound. Try Chrome or Edge on a computer, or the microphone.', 'error');
+        } else {
+            toast(`Live mode could not start: ${e instanceof Error ? e.message : String(e)}`, 'error');
+        }
+        return;
+    }
+    if (liveInput !== input) {
+        input.close();
+        return;
+    }
+    liveFeatures = new LiveFeatures(input.sampleRate);
+    liveStart = input.ctx.currentTime;
+    liveLast = liveStart;
+    input.onEnded = () => stopLive();
+    appStore.update((s) => void (s.live = { source: kind }), false);
+    toast(kind === 'mic' ? 'Live: reacting to the microphone.' : 'Live: reacting to the shared sound.');
+}
+
+export function stopLive(notify = true): void {
+    const was = !!liveInput;
+    liveInput?.close();
+    liveInput = null;
+    liveFeatures = null;
+    if (appStore.get().live) appStore.update((s) => void (s.live = null), false);
+    if (was && notify) toast('Live mode stopped.');
+}
+
+/** This frame's features from the live input, or null when live mode is off. */
+export function liveFrame(dt: number, p: Project): Features | null {
+    if (!liveInput || !liveFeatures || !appStore.get().live) return null;
+    liveInput.read();
+    // every sample that arrived since the last frame is analysed, however slow the frames are
+    const now = liveInput.ctx.currentTime;
+    const fresh = Math.round((now - liveLast) * liveInput.sampleRate);
+    liveLast = now;
+    return liveFeatures.compute(liveInput.left, liveInput.right, now - liveStart, dt, reactOptions(p), p.sync.sensitivity, fresh);
+}
+
+/** Live tempo (0 while it is still locking on) and whether the pulses follow note onsets. */
+export function liveStatus(): { bpm: number; onsets: boolean } | null {
+    return liveFeatures ? { bpm: liveFeatures.tempo, onsets: liveFeatures.pulseSourceInfo.onsets } : null;
 }

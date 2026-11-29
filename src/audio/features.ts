@@ -83,7 +83,7 @@ export interface Features {
 
 const TRAVEL_TAU = 0.25;
 
-function smoothTo(prev: number, target: number, dt: number, attack: number, release: number): number {
+export function smoothTo(prev: number, target: number, dt: number, attack: number, release: number): number {
     const tau = target > prev ? attack : release;
     const k = 1 - Math.exp(-dt / Math.max(1e-4, tau));
     return prev + (target - prev) * k;

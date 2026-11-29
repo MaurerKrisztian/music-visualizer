@@ -243,6 +243,63 @@ button {
     cursor: pointer;
     backdrop-filter: blur(4px);
 }
+.live-pill {
+    position: absolute;
+    left: 50%;
+    top: 12px;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    background: rgba(8, 9, 16, 0.72);
+    border: 1px solid rgba(255, 59, 92, 0.6);
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+}
+.live-pill b {
+    color: #ff7a90;
+}
+.live-pill i,
+.live-dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 50%;
+    background: #ff3b5c;
+    box-shadow: 0 0 8px #ff3b5c;
+    animation: livepulse 1.2s ease-in-out infinite;
+}
+@keyframes livepulse {
+    50% {
+        opacity: 0.35;
+    }
+}
+.time.is-live span {
+    color: #ff5470;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+}
+.live-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+.live-row .btn {
+    margin-left: auto;
+}
+.live-btn.on {
+    border-color: #ff3b5c;
+    color: #ff7a90;
+}
 .demo-pill b {
     color: var(--accent);
     font-weight: 600;

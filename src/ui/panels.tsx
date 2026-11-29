@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { startPresetPreview, stopPresetPreview, warmPresetPreview } from '../app/hoverPreview';
 import { presetThumb, renderProjectThumb, renderThumbs, subscribeThumbs, thumbsVersion } from '../app/thumbs';
-import { appStore, loadAudio, loadDemo, loadLyricsFile, seek, toast } from '../app/session';
+import { appStore, loadAudio, loadDemo, loadLyricsFile, seek, startLive, stopLive, toast } from '../app/session';
+import { canShareComputerAudio, canUseMicrophone } from '../audio/liveInput';
 import { assets } from '../project/assets';
 import { paletteFromImage } from '../project/coverPalette';
 import { addLook, listLooks, lookPreset, removeLook, subscribeLooks, type SavedLook } from '../project/looks';
@@ -311,6 +312,52 @@ export function LookPanel() {
 
 // ---------------------------------------------------------------------------
 
+/** Live mode: react to whatever the computer plays, or to the microphone. */
+function LiveSection() {
+    const source = useStore(appStore, (s) => s.live?.source ?? null);
+    const screen = canShareComputerAudio();
+    const mic = canUseMicrophone();
+    return (
+        <Section title="Live input">
+            {source ? (
+                <>
+                    <div className="live-row">
+                        <span className="live-dot" />
+                        Reacting to {source === 'mic' ? 'the microphone' : 'the shared sound'}
+                        <button className="btn small" onClick={() => stopLive()}>
+                            Stop
+                        </button>
+                    </div>
+                    <Hint>The tempo locks on after a few seconds of beats. Press play on your track any time to leave live mode.</Hint>
+                </>
+            ) : screen || mic ? (
+                <>
+                    <div className="row">
+                        {screen && (
+                            <button className="btn primary" onClick={() => void startLive('screen')}>
+                                🔊 Computer sound
+                            </button>
+                        )}
+                        {mic && (
+                            <button className={`btn${screen ? ' ghost' : ' primary'}`} onClick={() => void startLive('mic')}>
+                                🎙 Microphone
+                            </button>
+                        )}
+                    </div>
+                    <Hint>
+                        {screen
+                            ? 'React live to anything that plays: YouTube, Spotify, games. In the share window pick "Entire screen" and tick "Share system audio" (Windows), or pick a tab and keep "Share tab audio" on.'
+                            : 'Phones do not let a web page hear other apps, so live mode listens through the microphone: play the music on a speaker nearby.'}{' '}
+                        Live mode is for watching; to make a video, load the track as a file.
+                    </Hint>
+                </>
+            ) : (
+                <Hint>Live input is not available in this browser.</Hint>
+            )}
+        </Section>
+    );
+}
+
 export function AudioPanel() {
     const track = useStore(appStore, (s) => s.track);
     const interp = useStore(appStore, (s) => s.interp);
@@ -364,6 +411,8 @@ export function AudioPanel() {
                 <TextField label="Artist" path="meta.artist" placeholder="Artist" />
                 <TextField label="Title" path="meta.title" placeholder="Track title" />
             </Section>
+
+            <LiveSection />
 
             <Section title="Analysis">
                 {interp ? (
