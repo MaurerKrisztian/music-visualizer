@@ -11,6 +11,7 @@ uniform float uSpecPhase;
 uniform float uSpEcho;
 uniform float uSpSmooth;
 uniform sampler2D uWave;
+uniform sampler2D uLevel;
 uniform int uStyle;
 uniform vec2 uSpCenter;
 uniform float uSpRadius;
@@ -513,6 +514,253 @@ vec4 terrain(vec2 p) {
     return vec4(0.0);
 }
 
+// Loudness history, one value per spectrum history row (back = rows behind the newest).
+float levelAt(float back) {
+    float row = mod(uSpecRow - clamp(back, 0.0, uSpecHist - 1.0) + uSpecHist, uSpecHist);
+    return texelFetch(uLevel, ivec2(int(row), 0), 0).r;
+}
+
+// Voice ribbons: soft sine ribbons that swell with the spectrum, tapered at both ends.
+float ribbonY(float x, float amp, float fr, float ph) {
+    float xc = clamp(x, 0.0, 1.0);
+    float env = pow(sin(PI * xc), 2.0);
+    return amp * env * sin(xc * fr + ph);
+}
+
+vec4 ribbons(vec2 p) {
+    float x, bx; vec2 q;
+    float W = linearCoords(p, x, bx, q).x;
+    float H = uSpHeight;
+    if (x < 0.0 || x > 1.0 || abs(q.y) > H + 0.04) return vec4(0.0);
+    int n = int(clamp(uSpLayers, 1.0, 6.0));
+    float aa = px() * 1.2;
+    float w = uSpThick * 0.5 + 0.001;
+    const float DX = 0.002;
+    vec3 col = vec3(0.0);
+    float alpha = 0.0;
+    for (int i = 0; i < 6; i++) {
+        if (i >= n) break;
+        float fi = float(i);
+        float k = n > 1 ? fi / float(n - 1) : 0.5;
+        float v = specSmooth(0.18 + 0.55 * k, 0.0);
+        float amp = H * (0.05 + 0.95 * pow(v, 1.15));
+        float fr = PI * (2.0 + fi * 0.85 + hash11(fi * 3.7 + 1.0) * 1.3);
+        float ph = uTime * (1.1 + 0.4 * fi) * (mod(fi, 2.0) < 1.0 ? 1.0 : -1.3) + fi * 2.1;
+        vec3 c = n == 1 ? spColor(x, v) : (uSpColor == 0 ? pal(k * 0.8 + 0.05) : spColor(k, v));
+        for (int m = 0; m < 2; m++) {
+            if (m == 1 && uSpMirror < 0.5) break;
+            float sgn = m == 0 ? 1.0 : -1.0;
+            float y = sgn * ribbonY(x, amp, fr, ph);
+            float y2 = sgn * ribbonY(x + DX, amp, fr, ph);
+            float slope = (y2 - y) / (DX * W);
+            float d = abs(q.y - y) / sqrt(1.0 + slope * slope);
+            float line = smoothstep(w + aa, w - aa, d);
+            float fill = (q.y * y > 0.0 && abs(q.y) < abs(y)) ? abs(q.y) / max(abs(y), 1e-4) : 0.0;
+            col += c * (line * 0.85 + exp(-d / (w * 5.0 + 0.003)) * 0.18 + fill * fill * 0.28) * (m == 0 ? 1.0 : 0.75);
+            alpha = max(alpha, max(line, fill * 0.35));
+        }
+    }
+    float cl = smoothstep(w * 0.5 + aa, w * 0.5 - aa, abs(q.y)) * smoothstep(0.0, 0.1, x) * smoothstep(1.0, 0.9, x);
+    col += mix(uColA, vec3(1.0), 0.5) * cl * 0.3;
+    return vec4(col, min(alpha, 1.0));
+}
+
+// Scrolling loudness bars (voice memo / podcast clip look): newest at the right.
+vec4 waveformBars(vec2 p) {
+    float x, bx; vec2 q;
+    float W = linearCoords(p, x, bx, q).x;
+    float H = uSpHeight;
+    bool sym = uSpMirror > 0.5;
+    if (x < 0.0 || x > 1.0 || q.y > H + 0.02 || q.y < (sym ? -H - 0.02 : -0.01)) return vec4(0.0);
+    float nb = uSpecBars;
+    float stride = max(1.0, floor((uSpecHist - 2.0) / nb));
+    float par = mod(uSpecRow, stride);
+    float cw = W / nb;
+    float u = (1.0 - x) * nb - (par + uSpecPhase) / stride;
+    float k = floor(u);
+    float back = k * stride + par;
+    if (k < 0.0 || back > uSpecHist - 2.0) return vec4(0.0);
+    float v = levelAt(back);
+    float bw = cw * (1.0 - uSpGap);
+    float rr = bw * 0.5;
+    float hh = max((sym ? 0.5 : 0.5) * H * pow(v, 1.05) + uSpThick * 0.5, rr);
+    vec2 bq = vec2((u - k - 0.5) * cw, sym ? q.y : q.y - hh);
+    float aa = px() * 1.2;
+    float m = smoothstep(aa, -aa, sdRoundBox(bq, vec2(bw * 0.5, hh), rr));
+    float fade = smoothstep(1.0, 0.8, 1.0 - x);
+    vec3 c = spColor(bx, v) * (0.75 + 0.5 * v);
+    c = mix(c, vec3(1.0), (1.0 - smoothstep(0.0, 2.0, k)) * 0.35);
+    return vec4(c * m * fade, m * fade);
+}
+
+// Ridgelines: the last second of spectrum frames stacked upward, front lines hide the ones behind.
+vec4 ridges(vec2 p) {
+    vec2 hs = halfSize();
+    float W = uSpWidth * hs.x * 2.0;
+    vec2 q = p - uSpCenter;
+    float xr = q.x / W + 0.5;
+    if (xr < 0.0 || xr > 1.0 || q.y < -0.01) return vec4(0.0);
+    const int N = 32;
+    float gapY = uSpHeight * (0.04 + 0.16 * uSpGap);
+    float par = mod(uSpecRow, 2.0);
+    float aa = px() * 1.2;
+    float thick = uSpThick * 0.45 + 0.001;
+    float sx = uSpMirror > 0.5 ? abs(xr - 0.5) * 2.0 : xr;
+    float env = uSpMirror > 0.5 ? pow(sin(PI * xr), 2.5) : smoothstep(0.0, 0.15, xr) * smoothstep(1.0, 0.85, xr);
+    for (int k = 0; k < N; k++) {
+        float back = float(k) * 2.0 + par;
+        float age = (back + uSpecPhase) * 0.5;
+        float fade = 1.0 - age / float(N);
+        if (fade <= 0.0) break;
+        float yBase = age * gapY;
+        float v = specSmooth(sx, back);
+        float yLine = yBase + uSpHeight * pow(v, 1.3) * env;
+        if (k == 0 && q.y < yBase - thick) return vec4(0.0);
+        float dy = q.y - yLine;
+        float line = smoothstep(thick + aa, thick - aa, abs(dy));
+        if (line > 0.01 || dy < 0.0) {
+            vec3 c = spColor(sx, v) * (0.75 + 0.5 * v);
+            float la = line * (0.3 + 0.7 * fade);
+            float bodyA = dy < 0.0 ? 0.94 * smoothstep(0.0, 0.08, fade) : 0.0;
+            return vec4(c * la, max(bodyA, la));
+        }
+    }
+    return vec4(0.0);
+}
+
+vec3 heat(float v) {
+    v = clamp(v, 0.0, 1.0);
+    vec3 c = mix(vec3(0.0), uColB * 0.75, smoothstep(0.0, 0.35, v));
+    c = mix(c, uColA, smoothstep(0.3, 0.7, v));
+    return mix(c, mix(uColC, vec3(1.0), 0.35), smoothstep(0.65, 1.0, v));
+}
+
+// Scrolling spectrogram: time runs right to left, low frequencies at the bottom (or the middle when mirrored).
+vec4 spectrogram(vec2 p) {
+    float x, bx; vec2 q;
+    linearCoords(p, x, bx, q);
+    float H = uSpHeight * 1.6;
+    float y01 = uSpMirror > 0.5 ? abs(q.y) / (H * 0.5) : q.y / H;
+    if (x < 0.0 || x > 1.0 || y01 < 0.0 || y01 > 1.0) return vec4(0.0);
+    float back = (1.0 - x) * (uSpecHist - 3.0) - uSpecPhase;
+    float b0 = max(floor(back), 0.0);
+    float fr = clamp(back - b0, 0.0, 1.0);
+    float band = y01 * (uSpecBars - 1.0);
+    float i0 = floor(band);
+    float fb = band - i0;
+    float v = mix(mix(specRaw(i0, b0), specRaw(i0 + 1.0, b0), fb), mix(specRaw(i0, b0 + 1.0), specRaw(i0 + 1.0, b0 + 1.0), fb), fr);
+    vec3 c = uSpColor == 0 ? heat(v) : spColor(y01, v) * v;
+    float edge = smoothstep(0.0, 0.06, x) * smoothstep(0.0, 0.02, 1.0 - y01);
+    return vec4(c * (0.4 + 0.9 * v) * edge, v * edge);
+}
+
+// Flower / mandala: layers of petals whose length follows the spectrum.
+vec4 petals(vec2 p) {
+    vec2 q = rot(-uSpRot) * (p - uSpCenter);
+    float r = length(q);
+    float R = uSpRadius;
+    if (r > R + uSpHeight * 2.2 + 0.04) return vec4(0.0);
+    float ang = atan(q.x, q.y);
+    float n = clamp(floor(uSpecBars / 6.0), 4.0, 24.0);
+    float seg = TAU / n;
+    int layers = int(clamp(uSpLayers, 1.0, 5.0));
+    float aa = px() * 1.4;
+    vec3 col = vec3(0.0);
+    float alpha = 0.0;
+    for (int L = 4; L >= 0; L--) {
+        if (L >= layers) continue;
+        float fl = float(L);
+        float odd = mod(fl, 2.0);
+        float a = ang + odd * seg * 0.5 + uTime * 0.04 * (odd > 0.5 ? -1.0 : 1.0) * (1.0 + fl * 0.3);
+        float kIdx = floor(a / seg + 0.5);
+        float la = a - kIdx * seg;
+        float ca = mod(kIdx * seg + PI, TAU) - PI;
+        float sx = uSpMirror > 0.5 ? abs(ca) / PI : ca / TAU + 0.5;
+        float v = specSmooth(sx, fl * 4.0);
+        float base = R * 0.55;
+        float len = (R * 0.45 + uSpHeight * (0.2 + 1.2 * pow(v, 1.2))) * (1.0 + 0.22 * fl);
+        float shape = pow(max(cos(la / seg * PI), 0.0), 0.8);
+        float rr = base + len * shape;
+        float inside = smoothstep(rr + aa, rr - aa, r);
+        vec3 lc = layers == 1 || uSpColor != 0 ? spColor(sx, v) : pal(fl / float(layers) * 0.8 + 0.1);
+        float tip = clamp((r - base) / max(len * shape, 1e-3), 0.0, 1.0);
+        vec3 c = lc * (0.15 + 0.8 * tip * tip) * (0.7 + 0.5 * v);
+        float a2 = inside * (L == 0 ? 1.0 : 0.85);
+        col = mix(col, c, a2);
+        alpha = max(alpha, a2);
+        col += lc * exp(-abs(r - rr) / (uSpThick + 0.002)) * 0.3 * (0.5 + v);
+    }
+    return vec4(col, alpha);
+}
+
+// Bars on a half circle above the centre.
+vec4 arcBars(vec2 p) {
+    vec2 q = rot(-uSpRot) * (p - uSpCenter);
+    float r = length(q);
+    float R = uSpRadius;
+    float ang = atan(q.x, q.y);
+    if (abs(ang) > PI * 0.5 + 0.02 || r > R + uSpHeight * 1.3 + 0.03 || r < R - 0.02) return vec4(0.0);
+    float aa = px() * 1.2;
+    float x = clamp(ang / PI + 0.5, 0.0, 0.9999);
+    float nb = uSpMirror > 0.5 ? uSpecBars * 2.0 : uSpecBars;
+    float fi = x * nb;
+    float cellI = floor(fi);
+    float fx = fi - cellI;
+    float idx = uSpMirror > 0.5 ? (cellI < uSpecBars ? uSpecBars - 1.0 - cellI : cellI - uSpecBars) : cellI;
+    float v = barValue(idx);
+    float step0 = PI / nb;
+    float len = uSpHeight * pow(v, 1.3) + uSpThick;
+    float bw = step0 * R * (1.0 - uSpGap);
+    float lx = sin((fx - 0.5) * step0) * r;
+    float ly = r - R;
+    float rr = min(bw * 0.5, 0.004);
+    float inArc = step(abs(ang), PI * 0.5);
+    float m = smoothstep(aa, -aa, sdRoundBox(vec2(lx, ly - len * 0.5), vec2(bw * 0.5, len * 0.5), rr)) * inArc;
+    float sx = uSpMirror > 0.5 ? abs(x - 0.5) * 2.0 : x;
+    vec3 c = spColor(sx, v) * (0.75 + 0.6 * v);
+    if (uSpPeaks > 0.5) {
+        float pk = texelFetch(uPeaks, ivec2(int(idx), 0), 0).r;
+        float capY = uSpHeight * pow(pk, 1.3) + uSpThick + 0.006;
+        float capH = max(0.0025, bw * 0.35);
+        float mc = smoothstep(aa, -aa, sdRoundBox(vec2(lx, ly - capY), vec2(bw * 0.5, capH * 0.5), capH * 0.5)) * smoothstep(0.02, 0.08, pk) * inArc;
+        c = mix(c, vec3(1.0), mc * 0.6);
+        m = max(m, mc);
+    }
+    float baseArc = smoothstep(0.0012 + aa, 0.0012 - aa, abs(r - R + 0.007)) * inArc;
+    vec3 col = c * (m + exp(-max(abs(ly - len * 0.5) - len * 0.5, 0.0) / 0.006) * 0.12 * step(abs(lx), bw)) + spColor(sx, 0.4) * baseArc * 0.6;
+    return vec4(col, max(m, baseArc * 0.6));
+}
+
+// Level rings: one arc per frequency band whose length follows its level.
+vec4 levelRings(vec2 p) {
+    vec2 q = rot(-uSpRot) * (p - uSpCenter);
+    float r = length(q);
+    float fn = floor(clamp(uSpLayers, 1.0, 8.0));
+    float R = uSpRadius;
+    float stepR = uSpHeight / fn;
+    float i = floor((r - R) / stepR + 0.5);
+    if (i < 0.0 || i >= fn) return vec4(0.0);
+    float rc = R + i * stepR;
+    float halfW = (max(0.003, stepR * (1.0 - uSpGap) * 0.85) + uSpThick) * 0.5;
+    float dr = abs(r - rc);
+    if (dr > halfW + 0.02) return vec4(0.0);
+    float v = 0.0;
+    for (int j = 0; j < 4; j++) v += specSmooth((i + (float(j) + 0.5) / 4.0) / fn, 0.0);
+    v = clamp(v * 0.25 * 1.15, 0.0, 1.0);
+    float a01 = fract(atan(q.x, q.y) / TAU + 1.0);
+    float len = clamp(0.02 + 0.96 * v, 0.0, 0.995);
+    float da = a01 > len ? min(a01 - len, 1.0 - a01) * TAU * rc : 0.0;
+    float d = length(vec2(dr, da));
+    float aa = px() * 1.2;
+    float arc = smoothstep(halfW + aa, halfW - aa, d);
+    float track = smoothstep(halfW + aa, halfW - aa, dr);
+    float k = fn > 1.0 ? i / (fn - 1.0) : 0.0;
+    vec3 c = uSpColor == 0 ? grad(k) : spColor(k, v);
+    vec3 col = c * 0.1 * track * (1.0 - arc) + c * (0.8 + 0.5 * v) * arc;
+    col += c * exp(-max(d - halfW, 0.0) / 0.006) * 0.25 * (1.0 - arc);
+    return vec4(col, max(arc, track * 0.25));
+}
+
 // Copies of the radial spectrum that fly outward on each kick.
 vec3 echoRings(vec2 p) {
     vec2 q = rot(-uSpRot) * (p - uSpCenter);
@@ -549,7 +797,14 @@ void main() {
     else if (uStyle == 10) c = specLine(p);
     else if (uStyle == 11) c = hudRings(p);
     else if (uStyle == 12) c = liquidOrb(p);
-    if (uSpEcho > 0.001 && (uStyle == 0 || uStyle == 1 || uStyle == 5)) c.rgb += echoRings(p);
+    else if (uStyle == 13) c = ribbons(p);
+    else if (uStyle == 14) c = waveformBars(p);
+    else if (uStyle == 15) { outColor = ridges(p) * uSpOpacity; return; }
+    else if (uStyle == 16) c = spectrogram(p);
+    else if (uStyle == 17) c = petals(p);
+    else if (uStyle == 18) c = arcBars(p);
+    else if (uStyle == 19) c = levelRings(p);
+    if (uSpEcho > 0.001 && (uStyle == 0 || uStyle == 1 || uStyle == 5 || uStyle == 17)) c.rgb += echoRings(p);
     outColor = vec4(c.rgb * uSpOpacity, c.a * uSpOpacity);
 }`;
 
@@ -901,9 +1156,17 @@ void main() {
     float shape = floor(aB.w / 10.0);
     float stretch = aB.z;
     vec2 off;
-    if (shape > 0.5) {
+    if (shape > 0.5 && shape < 1.5) {
         // confetti: a rectangle that flips (stretch = |cos(flip)|)
         off = dir * aCorner.x * size * 1.5 + nrm * aCorner.y * size * max(0.12, stretch);
+        vStretch = 0.0;
+    } else if (shape > 4.5 && shape < 5.5) {
+        // petal: flips like confetti but keeps more of its width
+        off = dir * aCorner.x * size * 1.4 + nrm * aCorner.y * size * max(0.2, stretch);
+        vStretch = 0.0;
+    } else if (shape > 1.5) {
+        // bubbles, snowflakes, hearts, notes: a rotated square (dir = local x)
+        off = (dir * aCorner.x + nrm * aCorner.y) * size;
         vStretch = 0.0;
     } else {
         off = dir * aCorner.x * size * (1.0 + stretch) + nrm * aCorner.y * size;
@@ -934,11 +1197,60 @@ vec3 fireRamp(float t) {
     vec3 c = mix(vec3(0.8, 0.1, 0.0), vec3(1.0, 0.5, 0.05), smoothstep(0.0, 0.5, t));
     return mix(c, vec3(1.0, 0.92, 0.6), smoothstep(0.5, 1.0, t));
 }
+float dot2(vec2 v) { return dot(v, v); }
+float sdSeg(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    return length(pa - ba * h);
+}
+float sdHeart(vec2 p) {
+    p.x = abs(p.x);
+    if (p.y + p.x > 1.0) return sqrt(dot2(p - vec2(0.25, 0.75))) - 0.35355339;
+    return sqrt(min(dot2(p - vec2(0.0, 1.0)), dot2(p - 0.5 * max(p.x + p.y, 0.0)))) * sign(p.x - p.y);
+}
+float fill(float d) {
+    float aa = max(fwidth(d), 1e-4);
+    return smoothstep(aa, -aa, d);
+}
 void main() {
     float x = vLocal.x;
     float y = vLocal.y;
+    vec2 l = vLocal;
     float shape;
-    if (vShape > 0.5) {
+    if (vShape > 5.5) {
+        // eighth note: tilted oval head, stem and flag
+        vec2 hc = l - vec2(-0.3, -0.55);
+        float cs = cos(0.4), sn = sin(0.4);
+        vec2 hq = vec2(cs * hc.x + sn * hc.y, -sn * hc.x + cs * hc.y) / vec2(0.3, 0.2);
+        float d = (length(hq) - 1.0) * 0.2;
+        d = min(d, sdSeg(l, vec2(-0.02, -0.5), vec2(-0.02, 0.8)) - 0.06);
+        d = min(d, sdSeg(l, vec2(-0.02, 0.8), vec2(0.32, 0.5)) - 0.07);
+        d = min(d, sdSeg(l, vec2(0.32, 0.5), vec2(0.3, 0.14)) - 0.06);
+        shape = fill(d) + exp(-max(d, 0.0) * 14.0) * 0.25;
+    } else if (vShape > 4.5) {
+        // petal: widest a little past the middle, a pale centre vein
+        float wdt = 0.62 * sqrt(max(0.0, 1.0 - x * x)) * (0.85 + 0.2 * x);
+        shape = fill(abs(y) - wdt) * (0.75 + 0.35 * (1.0 - abs(y) / max(wdt, 1e-3)));
+    } else if (vShape > 3.5) {
+        float d = sdHeart(l * 0.62 + vec2(0.0, 0.55));
+        shape = fill(d) + exp(-max(d, 0.0) * 12.0) * 0.35;
+    } else if (vShape > 2.5) {
+        // six-armed snowflake with side branches
+        float r = length(l);
+        float a = atan(l.y, l.x);
+        float seg = 1.0471976;
+        float am = mod(a + seg * 0.5, seg) - seg * 0.5;
+        vec2 u = vec2(cos(am), sin(am)) * r;
+        float d = sdSeg(u, vec2(0.0), vec2(0.85, 0.0)) - 0.06;
+        d = min(d, sdSeg(u, vec2(0.45, 0.0), vec2(0.68, 0.2)) - 0.045);
+        d = min(d, sdSeg(u, vec2(0.45, 0.0), vec2(0.68, -0.2)) - 0.045);
+        d = min(d, r - 0.16);
+        shape = fill(d) + exp(-r * r * 3.0) * 0.25;
+    } else if (vShape > 1.5) {
+        // soap bubble: thin rim, a highlight and a faint body
+        float r = length(l);
+        shape = exp(-pow((r - 0.8) / 0.09, 2.0)) * 0.8 + exp(-dot2(l - vec2(-0.32, 0.34)) * 30.0) * 0.9 + smoothstep(0.85, 0.6, r) * 0.08;
+    } else if (vShape > 0.5) {
         shape = smoothstep(1.0, 0.78, max(abs(x), abs(y)));
     } else if (vStretch > 0.05) {
         float along = smoothstep(-1.0, 0.6, x) * smoothstep(1.0, 0.7, x);
@@ -953,7 +1265,7 @@ void main() {
     else {
         float t = fract(vColT) * 3.0;
         c = t < 1.0 ? mix(uColA, uColB, t) : t < 2.0 ? mix(uColB, uColC, t - 1.0) : mix(uColC, uColA, t - 2.0);
-        c = mix(c, vec3(1.0), vShape > 0.5 ? 0.04 : 0.25);
+        c = mix(c, vec3(1.0), vShape > 0.5 && vShape < 1.5 ? 0.04 : vShape > 1.5 ? 0.15 : 0.25);
     }
     float a = shape * vAlpha;
     outColor = vec4(c * a, 0.0);

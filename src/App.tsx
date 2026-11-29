@@ -179,7 +179,7 @@ export default function App() {
                 <div className="brand">
                     <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" width={26} height={26} />
                     <span className="brand-name">Canvasbeats</span>
-                    <span className="brand-tag">hard dance visualizer</span>
+                    <span className="brand-tag">music visualizer</span>
                 </div>
                 <div className="now-playing" title={track?.name}>
                     {track ? track.name : ''}

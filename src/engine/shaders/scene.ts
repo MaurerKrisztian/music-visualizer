@@ -399,6 +399,468 @@ vec3 background(vec2 uv, vec2 p) {
     return col * (0.55 + 0.9 * uKick + 0.35 * uEnergy) * uBgBright;
 }`,
 
+    matrix: `
+// One layer of falling glyph columns. Glyphs are random 5x7 dot patterns.
+vec3 glyphRain(vec2 p, float cols, float seed, float speedMul) {
+    vec2 hs = halfSize();
+    float ch = 2.0 * hs.y / cols;
+    vec2 g = vec2(p.x / (ch * 0.66), p.y / ch) + vec2(seed * 31.0, 0.0);
+    vec2 id = floor(g);
+    vec2 f = fract(g);
+    float cs = hash11(id.x * 1.37 + seed * 3.1);
+    float trail = mix(7.0, 26.0, uBgDetail) * (0.6 + 0.8 * hash11(id.x * 7.7 + seed));
+    float span = trail + cols * (0.5 + cs);
+    float head = uMove * (5.0 + 9.0 * cs) * speedMul + cs * 500.0;
+    float d = mod(head + id.y, span);
+    if (d > trail) return vec3(0.0);
+    float lum = pow(1.0 - d / trail, 2.0);
+    float isHead = 1.0 - smoothstep(0.0, 1.2, d);
+    vec2 gq = floor(f * vec2(5.0, 7.0));
+    gq.x = min(gq.x, 4.0 - gq.x);
+    float change = floor(uTime * (1.0 + 5.0 * hash21(id + seed)) + hash21(id + 4.0) * 10.0);
+    float on = step(0.52, hash21(gq + id * 13.7 + change * 1.31 + seed));
+    vec2 inner = abs(fract(f * vec2(5.0, 7.0)) - 0.5);
+    float pix = smoothstep(0.5, 0.25, max(inner.x, inner.y));
+    float margin = step(0.1, f.x) * step(f.x, 0.9) * step(0.08, f.y) * step(f.y, 0.92);
+    vec3 c = mix(uColA, vec3(0.85, 1.0, 0.9), isHead * 0.75);
+    return c * lum * on * pix * margin * (1.0 + isHead);
+}
+vec3 background(vec2 uv, vec2 p) {
+    vec2 hs = halfSize();
+    vec3 col = mix(uColB * 0.035, vec3(0.0), smoothstep(-hs.y, hs.y, p.y));
+    float cols = floor(mix(26.0, 80.0, uBgScale));
+    col += glyphRain(p, cols * 1.9, 7.0, 0.6) * 0.28;
+    col += glyphRain(p, cols, 0.0, 1.0) * (0.75 + 0.5 * uBgReact * uKick + 0.3 * uEnergy);
+    return col * uBgBright;
+}`,
+
+    sunburst: `
+vec3 background(vec2 uv, vec2 p) {
+    vec2 hs = halfSize();
+    float r = length(p);
+    float a = atan(p.y, p.x);
+    float n = floor(mix(8.0, 32.0, uBgDetail));
+    float swirl = uBgTwist * 2.5 * log(r + 0.08);
+    float s = sin((a + uSpin * 0.3 + swirl) * n);
+    float fw = fwidth(s) * 1.5 + 1e-4;
+    float ray = smoothstep(-fw, fw, s - 0.15 * uBgReact * uKick);
+    ray = mix(0.5, ray, smoothstep(0.0, 0.06, r));
+    vec3 col = mix(uColB * 0.22, uColA * 0.42, ray);
+    col *= 0.3 + 0.7 * exp(-r * mix(0.4, 1.8, uBgScale));
+    col += uColC * exp(-r * 5.0) * (0.35 + 0.5 * uBgReact * uBass);
+    // soft rings that run outward on each kick
+    for (int k = 0; k < 2; k++) {
+        float d = r - uKickAge[k] * 0.9;
+        col += uColC * exp(-d * d * 220.0) * uKickStr[k] * exp(-uKickAge[k] * 2.5) * 0.25 * uBgReact;
+    }
+    return col * uBgBright;
+}`,
+
+    city: `
+// One row of buildings. Returns coverage; light gets windows, signs and roof lights.
+float skyline(vec2 p, float dens, float base, float hMax, float seed, float scroll, out vec3 light) {
+    light = vec3(0.0);
+    float x = p.x * dens + scroll + seed * 17.0;
+    float id = floor(x);
+    float f = fract(x);
+    float h1 = hash11(id * 1.31 + seed);
+    float h2 = hash11(id * 2.73 + seed * 3.0);
+    float h3 = hash11(id * 0.57 + seed * 7.0);
+    float w = 0.62 + 0.34 * h2;
+    float x0 = (1.0 - w) * h3;
+    float e = dens * px() * 0.8;
+    float top = base + hMax * (0.2 + 0.8 * h1 * h1);
+    float inX = smoothstep(x0 - e, x0 + e, f) * smoothstep(x0 + w + e, x0 + w - e, f);
+    float body = inX * smoothstep(top + px(), top - px(), p.y);
+    // antenna with a blinking red light on the tall ones
+    if (h1 > 0.72) {
+        float ax = x0 + w * 0.5;
+        float ant = smoothstep(e * 1.5, 0.0, abs(f - ax)) * step(top, p.y) * step(p.y, top + 0.05 * hMax / 0.4);
+        body = max(body, ant);
+        vec2 tip = vec2((f - ax) / dens, p.y - top - 0.05 * hMax / 0.4);
+        float blink = step(0.5, fract(uTime * 0.7 + h2));
+        light += vec3(1.0, 0.08, 0.05) * exp(-dot(tip, tip) / 0.000012) * blink;
+    }
+    if (body < 0.01) return 0.0;
+    float bx = (f - x0) / w;
+    float colsN = floor(3.0 + h2 * 5.0);
+    vec2 wg = vec2(bx * colsN, (top - p.y) * dens * 10.0 - 0.4);
+    vec2 wid = floor(wg);
+    vec2 wf = fract(wg);
+    float win = smoothstep(0.18, 0.28, wf.x) * smoothstep(0.82, 0.72, wf.x) * smoothstep(0.25, 0.35, wf.y) * smoothstep(0.85, 0.75, wf.y) * step(0.0, wg.y);
+    float litP = 0.22 + 0.3 * uBgDetail + 0.2 * uEnergy * uBgReact;
+    float flick = floor(uTime * 0.12 + hash21(wid + id) * 9.0);
+    float lit = step(1.0 - litP, hash21(wid + vec2(id * 7.0, seed) + flick * 0.37));
+    vec3 wc = mix(vec3(1.0, 0.78, 0.45), pal(h1 + seed * 0.3), 0.35);
+    light += wc * win * lit * (0.4 + 0.6 * hash21(wid + 3.0)) * (0.8 + 0.4 * uBass * uBgReact);
+    // vertical neon sign on some buildings, flashing with the beat
+    if (h3 > 0.72) {
+        float sx = abs(bx - 0.5);
+        float sy = (top - p.y) / max(top - base, 1e-3);
+        float neon = smoothstep(0.08, 0.05, sx) * step(0.08, sy) * step(sy, 0.45);
+        float on = 0.55 + 0.45 * max(uBeatPulse, uKick * uBgReact);
+        light += pal(h2 * 2.0 + 0.5) * neon * on * 1.4;
+    }
+    return body;
+}
+vec3 background(vec2 uv, vec2 p) {
+    vec2 hs = halfSize();
+    float t = uMove * 0.02;
+    vec3 sky = mix(uColB * 0.32 + uColC * 0.05, vec3(0.004, 0.004, 0.012), smoothstep(-hs.y * 0.6, hs.y, p.y));
+    // big soft moon
+    vec2 mp = p - vec2(hs.x * 0.45, hs.y * 0.55);
+    float mr = 0.09;
+    sky = mix(sky, mix(uColC, vec3(1.0), 0.6) * 0.95, smoothstep(mr + px() * 1.5, mr - px() * 1.5, length(mp)));
+    sky += uColC * exp(-length(mp) * 6.0) * 0.18;
+    float st = pow(hash21(floor(uv * uRes / 2.5)), 500.0) * smoothstep(0.0, 0.6, p.y / hs.y);
+    vec3 col = sky + vec3(st) * 0.6;
+    float sc = mix(0.7, 1.4, uBgScale);
+    vec3 light;
+    float m = skyline(p, 9.0 / sc, -0.12 * hs.y, 0.38, 1.0, t * 0.5, light);
+    vec3 fog = uColB * 0.16 + uColC * 0.03;
+    col = mix(col, fog + light * 0.45, m);
+    m = skyline(p, 6.0 / sc, -0.3 * hs.y, 0.48, 2.0, t, light);
+    col = mix(col, fog * 0.45 + light * 0.75, m);
+    m = skyline(p, 3.6 / sc, -0.5 * hs.y, 0.55, 3.0, t * 1.8, light);
+    col = mix(col, vec3(0.006, 0.006, 0.012) + light, m);
+    // glow over the street
+    col += uColA * exp(-(p.y + hs.y) * 9.0) * (0.12 + 0.25 * uBass * uBgReact);
+    return col * uBgBright;
+}`,
+
+    aurora: `
+vec3 background(vec2 uv, vec2 p) {
+    vec2 hs = halfSize();
+    float t = uTime * (0.03 + 0.2 * uBgSpeed) + uMove * 0.01 * uBgReact;
+    vec3 col = mix(uColB * 0.07 + vec3(0.002, 0.005, 0.014), vec3(0.0, 0.0, 0.004), smoothstep(-hs.y, hs.y, p.y));
+    vec2 sg = floor(uv * uRes / 2.5);
+    float st = pow(hash21(sg), 260.0) * (0.55 + 0.45 * sin(uTime * 2.0 + hash21(sg + 7.0) * 40.0));
+    col += vec3(st) * 0.9 * smoothstep(-0.5, 0.4, p.y / hs.y);
+    float sc = mix(0.5, 1.6, uBgScale);
+    float lift = uBgReact * (0.5 * uEnergy + 0.35 * uKick);
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float x = p.x * sc * (1.0 + fi * 0.35) + fi * 3.7;
+        float yc = hs.y * (0.05 + 0.2 * fi - 0.05) + (fbm3(vec2(x * 0.7 + t * (0.6 + fi * 0.25), fi * 5.0 + t * 0.2)) - 0.5) * 0.6 * (0.5 + uBgTwist);
+        float d = p.y - yc;
+        float h = mix(0.18, 0.55, uBgDetail) * (1.0 + lift);
+        float body = smoothstep(-0.025, 0.01, d) * exp(-max(d, 0.0) / h);
+        float rays = 0.35 + 0.65 * fbm3(vec2(x * 16.0 + t * 3.0, fi * 9.0 + t * 0.5));
+        float edge = exp(-abs(d) / 0.018);
+        vec3 c = mix(uColA, uColC, smoothstep(0.0, h * 1.5, d));
+        float amt = (0.4 + 0.45 * uBgReact * uMid + 0.3 * uBgReact * uBass) * (1.0 - fi * 0.25);
+        col += c * (body * rays * 0.5 + edge * rays * 0.35) * amt;
+    }
+    // dark mountains along the bottom
+    float ridge = -hs.y * 0.62 + (fbm3(vec2(p.x * 1.6 + 3.0, 1.0)) - 0.5) * 0.22 + (vnoise(vec2(p.x * 9.0, 2.0)) - 0.5) * 0.025;
+    float mnt = smoothstep(ridge + px() * 1.5, ridge - px() * 1.5, p.y);
+    col = mix(col, vec3(0.004, 0.006, 0.012) + uColA * 0.012, mnt);
+    col += uColA * 0.05 * exp(-abs(p.y - ridge) * 40.0) * (1.0 - mnt);
+    return col * uBgBright;
+}`,
+
+    stars: `
+float starLayer(vec2 q, float cells, float seed) {
+    vec2 g = q * cells;
+    vec2 id = floor(g);
+    vec2 f = fract(g) - 0.5;
+    float h = hash21(id + seed);
+    if (h < 0.5) return 0.0;
+    vec2 o = (hash22(id + seed * 1.7) - 0.5) * 0.6;
+    float d = length(f - o);
+    float size = 0.05 + 0.09 * pow(hash21(id + seed + 3.1), 4.0);
+    float tw = 0.6 + 0.4 * sin(uTime * (1.0 + 3.0 * hash21(id + 9.0)) + h * 50.0);
+    return exp(-d * d / (size * size)) * tw * pow((h - 0.5) * 2.0, 3.0);
+}
+vec3 background(vec2 uv, vec2 p) {
+    vec2 hs = halfSize();
+    vec3 col = mix(uColB * 0.2, vec3(0.002, 0.003, 0.012), smoothstep(-hs.y, hs.y * 0.8, p.y));
+    // the sky turns slowly around a pole above the frame
+    vec2 q = rot(uTime * 0.004 * (0.3 + uBgSpeed)) * (p - vec2(0.0, hs.y * 1.6));
+    float dens = mix(0.6, 1.6, uBgScale);
+    float stars = starLayer(q, 18.0 * dens, 1.0) + starLayer(q, 34.0 * dens, 2.0) * 0.7 + starLayer(q, 60.0 * dens, 3.0) * 0.45;
+    col += mix(vec3(0.75, 0.85, 1.0), uColC, 0.25) * stars * (0.9 + 0.4 * uHigh * uBgReact);
+    // milky way band
+    vec2 mq = rot(-0.5) * q;
+    float band = exp(-mq.y * mq.y * 9.0);
+    float n = fbm(mq * 3.0 + vec2(3.0, 1.0));
+    col += mix(uColB, uColC, n) * band * smoothstep(0.35, 0.9, n) * 0.4 * uBgDetail;
+    col += vec3(starLayer(mq, 120.0, 5.0)) * band * 0.5 * uBgDetail;
+    // a shooting star every few seconds
+    float slot = floor(uTime / 3.5);
+    float age = uTime - slot * 3.5;
+    float hs1 = hash11(slot * 1.37 + 0.5);
+    if (hs1 < 0.35 + 0.5 * uIntensity && age < 0.9) {
+        vec2 a = vec2((hash11(slot * 2.1) - 0.3) * hs.x * 1.6, hs.y * (0.3 + 0.6 * hash11(slot * 3.3)));
+        vec2 dir = normalize(vec2(-0.8 - 0.4 * hash11(slot * 5.1), -0.45));
+        vec2 head = a + dir * age * 0.9;
+        vec2 d = p - head;
+        float along = dot(d, -dir);
+        float perp = abs(d.x * dir.y - d.y * dir.x);
+        float tail = smoothstep(0.25, 0.0, along) * step(0.0, along);
+        col += vec3(0.9, 0.95, 1.0) * exp(-perp / 0.0015) * tail * (1.0 - age / 0.9) * 1.5;
+    }
+    // faint horizon glow
+    col += uColA * exp(-(p.y + hs.y) * 4.0) * (0.08 + 0.2 * uBass * uBgReact);
+    return col * uBgBright;
+}`,
+
+    ocean: `
+vec3 oceanSky(vec2 p, float hz, float sunR) {
+    vec2 hs = halfSize();
+    float h01 = clamp((p.y - hz) / (hs.y - hz), 0.0, 1.0);
+    vec3 sky = mix(uColA * 0.85, uColB * 0.35, pow(h01, 0.55));
+    sky = mix(sky, vec3(0.012, 0.01, 0.035), smoothstep(0.55, 1.0, h01) * 0.7);
+    float cl = fbm(vec2(p.x * 1.2 + uTime * 0.01, p.y * 9.0));
+    sky = mix(sky, mix(uColC, uColB, 0.5) * 0.55, smoothstep(0.55, 0.8, cl) * 0.5 * smoothstep(0.02, 0.2, h01) * uBgDetail);
+    vec2 sp = p - vec2(0.0, hz + sunR * 0.8);
+    float sun = smoothstep(sunR + px() * 1.5, sunR - px() * 1.5, length(sp));
+    sky = mix(sky, mix(uColC, vec3(1.0, 0.95, 0.85), 0.5), sun);
+    sky += uColC * exp(-length(sp) * 4.0) * 0.4;
+    return sky;
+}
+vec3 background(vec2 uv, vec2 p) {
+    vec2 hs = halfSize();
+    float hz = -hs.y * 0.1;
+    float sunR = 0.12 * (1.0 + 0.05 * uBgReact * uBass);
+    if (p.y > hz) return oceanSky(p, hz, sunR) * uBgBright;
+    float d = hz - p.y;
+    float z = 0.08 / (d + 0.004);
+    float t = uTime * (0.15 + 0.6 * uBgSpeed);
+    float sc = mix(0.6, 1.8, uBgScale);
+    vec2 sq = vec2(p.x * z * sc, z * sc * 0.35 - t * 0.3);
+    float w = fbm3(sq * vec2(1.5, 4.0) + vec2(t * 0.15, 0.0));
+    float w2 = vnoise(sq * vec2(4.0, 12.0) + vec2(0.0, -t));
+    float wave = (w - 0.5) + (w2 - 0.5) * 0.4;
+    // the reflection of the sky, broken up by the waves
+    vec2 rp = vec2(p.x + wave * 0.03 * (1.0 + d * 4.0), hz + d * (1.0 + 0.6 * uBgTwist) + wave * 0.06 * d);
+    vec3 refl = oceanSky(rp, hz, sunR);
+    vec3 sea = uColB * 0.05 + vec3(0.0, 0.01, 0.025);
+    float fres = 0.35 + 0.55 * exp(-d * 4.0);
+    vec3 col = mix(sea, refl * 0.75, fres);
+    // sun glitter column
+    float glit = step(0.72 - 0.15 * uBgReact * uHigh, w2) * exp(-abs(p.x + wave * 0.02) / (0.03 + d * 0.5)) * exp(-d * 2.0);
+    col += mix(uColC, vec3(1.0), 0.6) * glit * (0.7 + 0.5 * uBgReact * uKick);
+    // a thin bright line at the horizon
+    col += uColC * exp(-d * 120.0) * 0.25;
+    return col * uBgBright;
+}`,
+
+    clouds: `
+vec3 background(vec2 uv, vec2 p) {
+    vec2 hs = halfSize();
+    float t = uTime * (0.006 + 0.05 * uBgSpeed) + uMove * 0.004 * uBgReact;
+    vec3 col = mix(uColA * 0.6, uColB * 0.42, smoothstep(-hs.y, hs.y * 0.8, p.y));
+    vec2 sp = p - vec2(hs.x * 0.4, hs.y * 0.35);
+    col += uColC * exp(-length(sp) * 2.6) * (0.3 + 0.25 * uBgReact * uBass);
+    float sc = mix(0.7, 2.2, uBgScale);
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        vec2 q = p * sc * (1.0 + fi * 0.55) * vec2(0.7, 1.4) + vec2(t * (1.0 + fi * 0.9) + fi * 13.0, fi * 4.0);
+        float n = fbm(q + vec2(fbm3(q * 0.5 + t), 0.0) * 0.7);
+        float cover = smoothstep(0.62 - 0.18 * uBgDetail, 0.9, n);
+        float lit = fbm3(q - normalize(sp + 1e-4) * 0.25);
+        vec3 shade = mix(uColB * 0.45, uColA * 0.35, 0.4) + 0.03;
+        vec3 cc = mix(shade, mix(uColC, vec3(1.0, 0.94, 0.9), 0.45) * 0.8, smoothstep(0.35, 0.85, n - lit + 0.6));
+        col = mix(col, cc * (0.72 + 0.12 * fi), cover * (0.6 + 0.15 * fi));
+    }
+    return col * uBgBright;
+}`,
+
+    rain: `
+// Out-of-focus street lights behind the glass. blur 1 = soft, 0 = sharp.
+vec3 glassLights(vec2 p, float blur) {
+    vec2 hs = halfSize();
+    float low = smoothstep(hs.y, -hs.y * 0.7, p.y);
+    vec3 col = mix(uColB * 0.1 + 0.008, uColB * 0.2 + uColC * 0.06, low);
+    col += uColC * 0.06 * exp(-pow((p.y + hs.y * 0.35) * 3.0, 2.0));
+    for (int L = 0; L < 3; L++) {
+        float fl = float(L);
+        float cells = 2.4 + fl * 2.0;
+        vec2 q = p * cells + vec2(fl * 7.3 + uTime * 0.01 * (fl + 1.0), fl * 3.1);
+        vec2 id = floor(q);
+        vec2 f = fract(q) - 0.5;
+        float h = hash21(id + fl * 11.0);
+        if (h > 0.68) continue;
+        vec2 o = (hash22(id + fl * 5.0) - 0.5) * 0.3;
+        float r = 0.13 + 0.17 * hash21(id + fl * 2.0);
+        float e = mix(0.02, 0.17, blur);
+        float disc = smoothstep(r, r - e, length(f - o));
+        vec3 c = mix(pal(h * 2.3 + fl * 0.3), vec3(1.0, 0.7, 0.4), 0.45 * step(0.4, hash21(id + 7.0)));
+        float pulse = 0.65 + 0.35 * sin(uTime * (0.4 + h) + h * 30.0);
+        float bright = (0.3 + 0.2 * pulse) * (1.0 + 0.6 * uBass * uBgReact) * (0.35 + 0.65 * low) * (1.0 - fl * 0.18);
+        col += c * disc * bright;
+    }
+    return col;
+}
+// Droplets sitting on the glass. xy = position inside the drop (-1..1), z = coverage, w = radius.
+vec4 sittingDrops(vec2 p, float t, float cells, float seed) {
+    vec2 q = p * cells;
+    vec2 id = floor(q);
+    vec2 f = fract(q) - 0.5;
+    float h = hash21(id + seed);
+    float life = fract(t * 0.04 + h * 3.7);
+    float fade = smoothstep(0.0, 0.02, life) * smoothstep(1.0, 0.7, life);
+    if (h < 0.35 || fade < 0.01) return vec4(0.0);
+    vec2 o = (hash22(id * 1.7 + seed) - 0.5) * 0.62;
+    float r = (0.07 + 0.15 * pow(hash21(id + 3.3 + seed), 2.0)) * (0.5 + 0.5 * fade);
+    vec2 d = (f - o) / r * vec2(1.0, 1.12);
+    float m = smoothstep(1.0, 0.82, length(d)) * fade;
+    return vec4(d, m, r / cells);
+}
+// A drop sliding down each column, leaving a trail of tiny droplets.
+vec4 slidingDrops(vec2 p, float t) {
+    vec2 hs = halfSize();
+    float cw = 0.1;
+    float cx = floor(p.x / cw);
+    float hc = hash11(cx * 3.13 + 0.7);
+    if (hc < 0.25) return vec4(0.0);
+    float period = 3.0 + 5.0 * hc;
+    float cyc = t / period + hc * 7.0;
+    float ph = fract(cyc);
+    ph = ph + 0.035 * sin(ph * TAU * 5.0);
+    float y0 = hs.y + 0.15 - ph * (2.0 * hs.y + 0.35);
+    float lx = p.x - (cx + 0.5) * cw - (hc - 0.5) * cw * 0.5 - sin(p.y * 17.0 + hc * 20.0) * 0.007;
+    float r = 0.013 + 0.01 * hc;
+    vec2 d = vec2(lx, (p.y - y0) * 0.78) / r;
+    vec4 res = vec4(d, smoothstep(1.0, 0.82, length(d)), r);
+    float above = p.y - y0;
+    if (res.z < 0.01 && above > 0.0 && above < 0.3) {
+        float k = 1.0 - above / 0.3;
+        float ty = above / 0.022;
+        float th = hash21(vec2(cx, floor(ty) + floor(cyc) * 31.0));
+        float tr = 0.0055 * k;
+        vec2 td = vec2(lx - (th - 0.5) * 0.004, (fract(ty) - 0.5) * 0.022) / tr;
+        if (th > 0.4 && tr > 0.0004) res = vec4(td, smoothstep(1.0, 0.75, length(td)), tr);
+        // the wiped, clearer path the drop left behind
+        res.z = max(res.z, smoothstep(0.006, 0.0, abs(lx)) * k * 0.25);
+    }
+    return res;
+}
+vec3 background(vec2 uv, vec2 p) {
+    float t = uTime * (0.4 + 1.2 * uBgSpeed);
+    float sc = mix(0.7, 1.5, uBgScale);
+    vec4 dr = sittingDrops(p, t, 16.0 * sc, 0.0);
+    vec4 d2 = sittingDrops(rot(0.5) * p, t * 1.3, 34.0 * sc, 5.0);
+    if (d2.z > dr.z) dr = d2;
+    vec4 d3 = slidingDrops(p / sc, t);
+    d3.w *= sc;
+    if (d3.z > dr.z * 0.8) dr = d3;
+    float blur = mix(0.6, 1.0, uBgDetail);
+    vec3 behind = glassLights(p, blur);
+    // fogged glass outside the drops
+    vec3 col = mix(behind, uColB * 0.16 + vec3(0.025), 0.22 * uBgDetail);
+    if (dr.z > 0.01) {
+        // each drop is a tiny lens: an inverted, wide view of the lights behind it
+        vec3 thru = glassLights(p - dr.xy * dr.w * 3.5, blur * 0.15) * 1.35 + 0.01;
+        float n2 = dot(dr.xy, dr.xy);
+        float rim = smoothstep(0.35, 1.0, n2);
+        vec2 hl = dr.xy - vec2(-0.32, 0.38);
+        float spec = exp(-dot(hl, hl) * 14.0);
+        vec3 drop = thru * (1.0 - 0.6 * rim) + vec3(0.85, 0.9, 1.0) * spec * 0.45;
+        col = mix(col, drop, dr.z);
+    }
+    return col * uBgBright;
+}`,
+
+    bokeh: `
+vec3 bokehLayer(vec2 p, float cells, float seed, float blur, float bright) {
+    vec2 q = p * cells + vec2(seed * 7.1, -uTime * (0.02 + 0.08 * uBgSpeed) * cells * 0.3 - uMove * 0.01 * uBgReact * cells);
+    vec2 id = floor(q);
+    vec2 f = fract(q) - 0.5;
+    float h = hash21(id + seed);
+    if (h > 0.6) return vec3(0.0);
+    vec2 o = (hash22(id + seed + 4.0) - 0.5) * 0.25;
+    o.x += 0.05 * sin(uTime * 0.3 + h * 30.0);
+    float r = 0.16 + 0.17 * hash21(id + seed + 2.0);
+    float d = length(f - o);
+    float e = mix(0.015, 0.14, blur);
+    float disc = smoothstep(r, r - e, d);
+    float rim = smoothstep(r - e - 0.05, r - e * 0.5, d) * disc;
+    float pulse = 0.65 + 0.35 * sin(uTime * (0.5 + h * 1.5) + h * 40.0);
+    float kick = uBgReact * uKick * step(0.6, hash21(id + seed + 9.0));
+    vec3 c = pal(h * 1.7 + seed * 0.13);
+    return c * (disc * 0.32 + rim * 0.22) * (pulse + kick + 0.4 * uBgReact * uEnergy) * bright;
+}
+vec3 background(vec2 uv, vec2 p) {
+    vec2 hs = halfSize();
+    vec3 col = mix(uColB * 0.09, vec3(0.006, 0.005, 0.012), smoothstep(-hs.y, hs.y, p.y + p.x * 0.2));
+    col += uColA * 0.05 * exp(-length(p) * 1.5);
+    float sc = mix(0.6, 1.6, uBgScale);
+    float b = 0.4 + 0.6 * uBgDetail;
+    col += bokehLayer(p, 1.6 * sc, 1.0, b, 0.55);
+    col += bokehLayer(p, 2.6 * sc, 2.0, b * 0.8, 0.75);
+    col += bokehLayer(p, 4.2 * sc, 3.0, b * 0.55, 0.7);
+    col += bokehLayer(p, 7.0 * sc, 4.0, b * 0.35, 0.55);
+    return col * uBgBright;
+}`,
+
+    silk: `
+vec3 background(vec2 uv, vec2 p) {
+    vec2 hs = halfSize();
+    vec3 col = mix(uColB * 0.06, vec3(0.004, 0.004, 0.01), smoothstep(-hs.y, hs.y, p.y));
+    float t = uTime * (0.08 + 0.5 * uBgSpeed) + uMove * 0.03 * uBgReact;
+    int n = int(mix(10.0, 40.0, uBgDetail));
+    float amp = mix(0.06, 0.3, uBgScale) * (1.0 + uBgReact * (0.5 * uBass + 0.3 * uKick));
+    float edge = smoothstep(hs.x * 1.05, hs.x * 0.2, abs(p.x));
+    for (int i = 0; i < 40; i++) {
+        if (i >= n) break;
+        float fi = float(i) / float(n - 1);
+        float ph = fi * (1.2 + 2.5 * uBgTwist);
+        float y = (fi - 0.5) * 0.3
+                + amp * (0.55 * sin(p.x * 2.1 + t + ph) + 0.3 * sin(p.x * 3.4 - t * 0.7 + ph * 1.3) + 0.35 * sin(p.x * 0.9 + t * 0.45 + ph * 0.6));
+        float d = abs(p.y - y);
+        float w = 0.0011;
+        col += grad(fi) * (smoothstep(w + px(), 0.0, d) * 0.45 + exp(-d / 0.02) * 0.025) * (0.35 + 0.65 * edge);
+    }
+    return col * uBgBright;
+}`,
+
+    shapes: `
+float sdTri(vec2 p, float r) {
+    const float k = 1.7320508;
+    p.x = abs(p.x) - r;
+    p.y = p.y + r / k;
+    if (p.x + k * p.y > 0.0) p = vec2(p.x - k * p.y, -k * p.x - p.y) / 2.0;
+    p.x -= clamp(p.x, -2.0 * r, 0.0);
+    return -length(p) * sign(p.y);
+}
+float sdRect(vec2 p, vec2 b) {
+    vec2 d = abs(p) - b;
+    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+vec3 background(vec2 uv, vec2 p) {
+    vec2 hs = halfSize();
+    vec3 col = mix(uColB * 0.2, uColB * 0.07, smoothstep(-hs.y, hs.y, p.y + p.x * 0.3));
+    float t = uTime * (0.02 + 0.15 * uBgSpeed);
+    for (int L = 0; L < 2; L++) {
+        float fl = float(L);
+        float cells = mix(2.2, 5.0, uBgScale) * (1.0 + fl * 0.8);
+        vec2 q = p * cells + vec2(fl * 5.1, -t * (1.0 + fl * 0.6) * 2.0);
+        vec2 id = floor(q);
+        vec2 f = fract(q) - 0.5;
+        float h = hash21(id + fl * 9.0);
+        if (h > 0.5 + 0.3 * uBgDetail) continue;
+        vec2 o = (hash22(id + 2.0 + fl) - 0.5) * 0.25;
+        float pop = uBgReact * uKick * step(0.5, hash21(id + 9.0));
+        float ang = uTime * (hash21(id + 7.0) - 0.5) * 0.9 + h * 20.0 + pop * 0.25;
+        vec2 lq = rot(ang) * (f - o);
+        float s = (0.1 + 0.08 * hash21(id + 5.0)) * (1.0 + 0.2 * pop);
+        float kind = floor(hash21(id + 11.0) * 5.0);
+        float d;
+        if (kind < 1.0) d = length(lq) - s;
+        else if (kind < 2.0) d = abs(length(lq) - s) - s * 0.2;
+        else if (kind < 3.0) d = abs(sdTri(lq, s)) - s * 0.16;
+        else if (kind < 4.0) d = sdRect(lq, vec2(s * 0.75));
+        else d = abs(lq.y - sin(lq.x * 22.0 / max(s, 0.01) * 0.25) * s * 0.25) - s * 0.09 + max(abs(lq.x) - s * 1.4, 0.0);
+        float aa = px() * cells * 1.5;
+        float m = smoothstep(aa, -aa, d);
+        vec3 c = pal(h * 3.1 + fl * 0.4) * (0.6 - fl * 0.22);
+        col = mix(col, c, m * (0.9 - fl * 0.3));
+    }
+    return col * uBgBright;
+}`,
+
     gradient: `
 vec3 background(vec2 uv, vec2 p) {
     vec2 hs = halfSize();
@@ -444,6 +906,23 @@ uniform vec2 uRaysCenter;
 uniform float uBoltAmt;
 uniform float uBoltAge;
 uniform float uBoltSeed;
+uniform float uLeakAmt;
+
+// Warm film light leaks that drift in from the edges and flare up on drops.
+vec3 lightLeaks(vec2 p) {
+    vec2 hs = halfSize();
+    vec3 col = vec3(0.0);
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float tt = uTime * (0.045 + 0.025 * fi) + fi * 2.1;
+        vec2 c = vec2(sin(tt * 1.3 + fi * 1.7) * hs.x * 1.05, cos(tt * 0.9 + fi * 2.3) * hs.y * 1.1);
+        vec2 d = (p - c) * vec2(0.55, 1.0);
+        float g = exp(-dot(d, d) * 3.2);
+        vec3 lc = mix(vec3(1.0, 0.42, 0.12), vec3(1.0, 0.18, 0.32), 0.5 + 0.5 * sin(fi * 2.3 + tt * 1.7));
+        col += lc * g * (0.32 + 0.18 * sin(tt * 2.7 + fi));
+    }
+    return col * (1.0 + 0.7 * uDrop + 0.25 * uKick);
+}
 
 vec3 godRays(vec2 p) {
     vec2 d = p - uRaysCenter;
@@ -493,5 +972,6 @@ void main() {
     if (uLaserAmt > 0.001) col += lasers(p, 8.0, 1.3, uLaserAmt);
     if (uFireAmt > 0.001) col += fire(p, uFireH, uFireAmt);
     if (uBoltAmt > 0.001) col += lightning(p) * uBoltAmt;
+    if (uLeakAmt > 0.001) col += lightLeaks(p) * uLeakAmt;
     outColor = vec4(col, 0.0);
 }`;

@@ -17,6 +17,13 @@ import '@fontsource/rubik-glitch/400.css';
 import '@fontsource/teko/600.css';
 import '@fontsource/bungee/400.css';
 import '@fontsource/syncopate/700.css';
+import '@fontsource/montserrat/800.css';
+import '@fontsource/playfair-display/700.css';
+import '@fontsource/cinzel/700.css';
+import '@fontsource/pacifico/400.css';
+import '@fontsource/permanent-marker/400.css';
+import '@fontsource/space-mono/700.css';
+import '@fontsource/press-start-2p/400.css';
 
 export interface FontDef {
     family: string;
@@ -42,6 +49,13 @@ export const FONTS: FontDef[] = [
     { family: 'Metal Mania', weight: '400', label: 'Metal Mania' },
     { family: 'Rubik Glitch', weight: '400', label: 'Rubik Glitch' },
     { family: 'Monoton', weight: '400', label: 'Monoton (retro)' },
+    { family: 'Montserrat', weight: '800', label: 'Montserrat (clean)' },
+    { family: 'Playfair Display', weight: '700', label: 'Playfair Display (elegant serif)' },
+    { family: 'Cinzel', weight: '700', label: 'Cinzel (classical)' },
+    { family: 'Pacifico', weight: '400', label: 'Pacifico (script)' },
+    { family: 'Permanent Marker', weight: '400', label: 'Permanent Marker (hand-drawn)' },
+    { family: 'Space Mono', weight: '700', label: 'Space Mono (typewriter)' },
+    { family: 'Press Start 2P', weight: '400', label: 'Press Start 2P (pixel)' },
     { family: 'Kill The Noise', weight: '400', label: 'Kill The Noise', url: 'fonts/test.ttf' },
     { family: 'Broleh', weight: '400', label: 'Broleh', url: 'fonts/BROLEH.ttf' },
     { family: 'Daughter of a Glitch', weight: '400', label: 'Daughter of a Glitch', url: 'fonts/DaughterOfAGlitch-mMBv.ttf' },

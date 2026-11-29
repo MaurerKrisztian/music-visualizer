@@ -1,7 +1,31 @@
 // The project is one plain, serialisable object. The UI edits it, the engine
 // reads it every frame, and save/load just (de)serialises it.
 
-export const BACKGROUND_MODES = ['image', 'stage', 'tunnel', 'warp', 'lasers', 'hex', 'grid', 'nebula', 'plasma', 'kaleido', 'gradient', 'void'] as const;
+export const BACKGROUND_MODES = [
+    'image',
+    'stage',
+    'tunnel',
+    'warp',
+    'lasers',
+    'hex',
+    'grid',
+    'nebula',
+    'plasma',
+    'kaleido',
+    'matrix',
+    'sunburst',
+    'city',
+    'aurora',
+    'stars',
+    'ocean',
+    'clouds',
+    'rain',
+    'bokeh',
+    'silk',
+    'shapes',
+    'gradient',
+    'void',
+] as const;
 export type BackgroundMode = (typeof BACKGROUND_MODES)[number];
 
 export const SPECTRUM_STYLES = [
@@ -9,12 +33,19 @@ export const SPECTRUM_STYLES = [
     'radial-wave',
     'hud',
     'blob',
+    'petals',
+    'arc',
+    'rings',
     'linear-bars',
     'center-bars',
     'blocks',
     'dots',
     'line',
     'linear-wave',
+    'ribbons',
+    'waveform',
+    'ridges',
+    'spectrogram',
     'terrain',
     'oscilloscope',
     'circle-scope',
@@ -22,7 +53,7 @@ export const SPECTRUM_STYLES = [
 ] as const;
 export type SpectrumStyle = (typeof SPECTRUM_STYLES)[number];
 
-export const PARTICLE_MODES = ['none', 'warp', 'embers', 'dust', 'sparks', 'orbit', 'confetti', 'sphere'] as const;
+export const PARTICLE_MODES = ['none', 'warp', 'embers', 'dust', 'sparks', 'orbit', 'confetti', 'sphere', 'snow', 'rain', 'bubbles', 'fireflies', 'petals', 'hearts', 'notes'] as const;
 export type ParticleMode = (typeof PARTICLE_MODES)[number];
 
 export const COLOR_MODES = ['palette', 'reactive', 'rainbow', 'mono'] as const;
@@ -97,6 +128,8 @@ export interface Project {
         rays: number;
         /** lightning strikes on drops and some big kicks */
         lightning: number;
+        /** warm film light leaks drifting in from the edges */
+        leaks: number;
     };
     spectrum: {
         style: SpectrumStyle;
@@ -230,6 +263,10 @@ export interface Project {
         dreamy: number;
         /** retro VHS tape look */
         vhs: number;
+        /** chunky pixels for 8-bit / chiptune looks */
+        pixelate: number;
+        /** old film: dust, scratches, flicker and a sepia tint */
+        oldFilm: number;
         fadeIn: number;
         fadeOut: number;
     };

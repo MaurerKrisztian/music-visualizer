@@ -23,7 +23,7 @@ export function createDefaultProject(): Project {
             brightness: 0.8,
             react: 0.7,
         },
-        overlays: { fire: 0, lasers: 0.35, smoke: 0.25, fireHeight: 0.3, crowd: 0, crowdHeight: 0.4, rays: 0, lightning: 0 },
+        overlays: { fire: 0, lasers: 0.35, smoke: 0.25, fireHeight: 0.3, crowd: 0, crowdHeight: 0.4, rays: 0, lightning: 0, leaks: 0 },
         spectrum: {
             style: 'radial-bars',
             bars: 72,
@@ -117,6 +117,8 @@ export function createDefaultProject(): Project {
             zoomBlur: 0.3,
             dreamy: 0,
             vhs: 0,
+            pixelate: 0,
+            oldFilm: 0,
             fadeIn: 1,
             fadeOut: 2,
         },

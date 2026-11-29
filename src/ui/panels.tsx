@@ -3,45 +3,92 @@ import { presetThumb, renderThumbs, subscribeThumbs, thumbsVersion } from '../ap
 import { appStore, loadAudio, loadDemo, loadLyricsFile, seek, toast } from '../app/session';
 import { assets } from '../project/assets';
 import { customFontList, ensureFont, FONTS } from '../project/fonts';
-import { applyPreset, PRESETS, surprise } from '../project/presets';
+import { applyPreset, PRESET_GROUPS, PRESETS, surprise } from '../project/presets';
 import { projectStore, setProject, useProject, useStore } from '../project/store';
-import { BACKGROUND_MODES, PARTICLE_MODES, SPECTRUM_STYLES, type BackgroundMode, type SpectrumStyle } from '../project/types';
+import { BACKGROUND_MODES, PARTICLE_MODES, SPECTRUM_STYLES, type BackgroundMode, type ParticleMode, type SpectrumStyle } from '../project/types';
 import { Color, Hint, ImageSlot, Section, Segmented, Select, Slider, TextField, Toggle } from './controls';
 import { useAssets } from './hooks';
 import { formatTime } from './format';
 import { IconMusic } from './icons';
 
-const BG_LABELS: Record<BackgroundMode, string> = {
-    image: 'Image / cover art',
-    stage: 'Festival stage',
-    tunnel: 'Neon tunnel',
-    warp: 'Hyperspace warp',
-    lasers: 'Laser show',
-    hex: 'Hex shockwave grid',
-    grid: 'Retro grid + sun',
-    nebula: 'Nebula smoke',
-    plasma: 'Liquid plasma',
-    kaleido: 'Kaleidoscope fractal',
-    gradient: 'Soft gradient',
-    void: 'Minimal void',
+const BG_LABELS: Record<BackgroundMode, [label: string, group: string]> = {
+    image: ['Image / cover art', 'Your picture'],
+    stage: ['Festival stage', 'Scenes'],
+    city: ['Neon city skyline', 'Scenes'],
+    aurora: ['Aurora + mountains', 'Scenes'],
+    stars: ['Night sky', 'Scenes'],
+    ocean: ['Sunset ocean', 'Scenes'],
+    clouds: ['Dreamy clouds', 'Scenes'],
+    rain: ['Rainy window', 'Scenes'],
+    tunnel: ['Neon tunnel', 'Energetic'],
+    warp: ['Hyperspace warp', 'Energetic'],
+    lasers: ['Laser show', 'Energetic'],
+    hex: ['Hex shockwave grid', 'Energetic'],
+    grid: ['Retro grid + sun', 'Energetic'],
+    kaleido: ['Kaleidoscope fractal', 'Energetic'],
+    plasma: ['Liquid plasma', 'Energetic'],
+    matrix: ['Digital rain', 'Energetic'],
+    sunburst: ['Sunburst', 'Energetic'],
+    nebula: ['Nebula smoke', 'Soft & minimal'],
+    bokeh: ['Bokeh lights', 'Soft & minimal'],
+    silk: ['Silk lines', 'Soft & minimal'],
+    shapes: ['Floating shapes', 'Soft & minimal'],
+    gradient: ['Soft gradient', 'Soft & minimal'],
+    void: ['Minimal void', 'Soft & minimal'],
+};
+const BG_GROUP_ORDER = ['Your picture', 'Scenes', 'Energetic', 'Soft & minimal'];
+const BG_OPTIONS = [...BACKGROUND_MODES]
+    .sort((a, b) => BG_GROUP_ORDER.indexOf(BG_LABELS[a][1]) - BG_GROUP_ORDER.indexOf(BG_LABELS[b][1]))
+    .map((m) => ({ value: m, label: BG_LABELS[m][0], group: BG_LABELS[m][1] }));
+
+const SPEC_LABELS: Record<SpectrumStyle, [label: string, group: string | undefined]> = {
+    'radial-bars': ['Radial bars', 'Around the centre'],
+    'radial-wave': ['Radial layered wave', 'Around the centre'],
+    hud: ['Sci-fi HUD', 'Around the centre'],
+    blob: ['Liquid orb', 'Around the centre'],
+    petals: ['Flower / mandala', 'Around the centre'],
+    arc: ['Arc bars', 'Around the centre'],
+    rings: ['Level rings', 'Around the centre'],
+    'circle-scope': ['Circular scope', 'Around the centre'],
+    'linear-bars': ['Bars', 'Horizontal'],
+    'center-bars': ['Centre bars (audiogram)', 'Horizontal'],
+    blocks: ['LED meter', 'Horizontal'],
+    dots: ['Dot matrix', 'Horizontal'],
+    line: ['Thin line', 'Horizontal'],
+    'linear-wave': ['Mountain wave', 'Horizontal'],
+    ribbons: ['Voice ribbons', 'Voice & waveform'],
+    waveform: ['Scrolling waveform', 'Voice & waveform'],
+    oscilloscope: ['Oscilloscope', 'Voice & waveform'],
+    ridges: ['Ridgelines', 'Over time & 3D'],
+    spectrogram: ['Spectrogram', 'Over time & 3D'],
+    terrain: ['3D terrain', 'Over time & 3D'],
+    none: ['Off', undefined],
+};
+const SPEC_GROUP_ORDER = ['Around the centre', 'Horizontal', 'Voice & waveform', 'Over time & 3D'];
+const SPEC_OPTIONS = [...SPECTRUM_STYLES]
+    .sort((a, b) => SPEC_GROUP_ORDER.indexOf(SPEC_LABELS[a][1] ?? '') - SPEC_GROUP_ORDER.indexOf(SPEC_LABELS[b][1] ?? ''))
+    .map((s) => ({ value: s, label: SPEC_LABELS[s][0], group: SPEC_LABELS[s][1] }));
+
+const PARTICLE_LABELS: Record<ParticleMode, string> = {
+    none: 'Off',
+    warp: 'Warp',
+    embers: 'Embers',
+    dust: 'Dust',
+    sparks: 'Sparks',
+    orbit: 'Orbit',
+    confetti: 'Confetti',
+    sphere: '3D sphere',
+    snow: 'Snow',
+    rain: 'Rain',
+    bubbles: 'Bubbles',
+    fireflies: 'Fireflies',
+    petals: 'Petals',
+    hearts: 'Hearts',
+    notes: 'Music notes',
 };
 
-const SPEC_LABELS: Record<SpectrumStyle, string> = {
-    'radial-bars': 'Radial bars',
-    'radial-wave': 'Radial layered wave',
-    hud: 'Sci-fi HUD',
-    blob: 'Liquid orb',
-    'linear-bars': 'Bars',
-    'center-bars': 'Centre bars (audiogram)',
-    blocks: 'LED meter',
-    dots: 'Dot matrix',
-    line: 'Thin line',
-    'linear-wave': 'Mountain wave',
-    oscilloscope: 'Oscilloscope',
-    'circle-scope': 'Circular scope',
-    terrain: '3D terrain',
-    none: 'Off',
-};
+/** Styles placed around the centre position (keep in sync with the engine). */
+const RADIAL_STYLES: SpectrumStyle[] = ['radial-bars', 'radial-wave', 'circle-scope', 'hud', 'blob', 'petals', 'arc', 'rings'];
 
 const PALETTES: [string, string, string][] = [
     ['#00e5ff', '#7a2cff', '#ff2bd6'],
@@ -53,6 +100,12 @@ const PALETTES: [string, string, string][] = [
     ['#05d9e8', '#7700ff', '#ff2a6d'],
     ['#00d2ff', '#4a00e0', '#8e2de2'],
     ['#f72585', '#7209b7', '#4cc9f0'],
+    ['#ffafcc', '#bde0fe', '#cdb4db'],
+    ['#ff9e00', '#ff006e', '#8338ec'],
+    ['#ffd166', '#c9a227', '#fff1c1'],
+    ['#f4a261', '#2a9d8f', '#e9c46a'],
+    ['#48cae4', '#023e8a', '#ffd6a5'],
+    ['#52b788', '#1b4332', '#d8f3dc'],
     ['#ffffff', '#8a8a8a', '#ffffff'],
 ];
 
@@ -87,13 +140,18 @@ export function LookPanel() {
                     🎲 Surprise me
                 </button>
             </div>
-            {[
-                { title: 'Full effects', list: PRESETS.filter((p) => !p.group) },
-                { title: 'Popular styles', list: PRESETS.filter((p) => p.group === 'popular') },
-                { title: 'Simple', list: PRESETS.filter((p) => p.group === 'simple') },
-            ].map(({ title, list }) => (
-                <div key={title}>
-                    <div className="preset-group">{title}</div>
+            <div className="chips preset-jump">
+                {PRESET_GROUPS.map((g) => (
+                    <button key={g.id} className="chip" onClick={() => document.getElementById(`pg-${g.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                        {g.short}
+                    </button>
+                ))}
+            </div>
+            {PRESET_GROUPS.map(({ id, title }) => ({ id, title, list: PRESETS.filter((p) => p.group === id) })).map(({ id, title, list }) => (
+                <div key={id}>
+                    <div className="preset-group" id={`pg-${id}`}>
+                        {title}
+                    </div>
                     <div className="preset-grid">
                         {list.map((p) => (
                             <button
@@ -309,12 +367,8 @@ export function ScenePanel() {
             </Section>
 
             <Section title="Background">
-                <Select label="Style" path="background.mode" options={BACKGROUND_MODES.map((m) => ({ value: m, label: BG_LABELS[m] }))} />
-                <Select
-                    label="Drop scene"
-                    path="background.dropMode"
-                    options={[{ value: 'same', label: 'Same as style' }, ...BACKGROUND_MODES.map((m) => ({ value: m, label: BG_LABELS[m] }))]}
-                />
+                <Select label="Style" path="background.mode" options={BG_OPTIONS} />
+                <Select label="Drop scene" path="background.dropMode" options={[{ value: 'same', label: 'Same as style' }, ...BG_OPTIONS]} />
                 {mode === 'image' ? (
                     <>
                         <ImageSlot label="Image" path="background.imageId" hint="Cover art or any picture; it pulses with the kicks" />
@@ -345,6 +399,7 @@ export function ScenePanel() {
                 <Slider label="Lightning" path="overlays.lightning" hint="Lightning strikes on every drop and on some big kicks" />
                 <Slider label="Festival crowd" path="overlays.crowd" hint="Backlit crowd silhouettes in the foreground; people jump on the kicks" />
                 {crowd > 0 && <Slider label="Crowd height" path="overlays.crowdHeight" />}
+                <Slider label="Light leaks" path="overlays.leaks" hint="Warm film light leaks drifting in from the edges, brighter on drops" />
             </Section>
         </div>
     );
@@ -356,18 +411,22 @@ export function ElementsPanel() {
     const style = useProject((p) => p.spectrum.style);
     const centerOn = useProject((p) => p.center.enabled);
     const pmode = useProject((p) => p.particles.mode);
-    const radial = style.startsWith('radial') || style === 'circle-scope' || style === 'hud' || style === 'blob';
-    const layered = style === 'radial-wave' || style === 'linear-wave' || style === 'blob';
-    const bars = style === 'radial-bars' || style === 'linear-bars' || style === 'center-bars' || style === 'blocks' || style === 'dots';
-    const peaks = style === 'radial-bars' || style === 'linear-bars' || style === 'blocks' || style === 'dots';
+    const radial = RADIAL_STYLES.includes(style);
+    const layered = ['radial-wave', 'linear-wave', 'blob', 'ribbons', 'petals', 'rings'].includes(style);
+    const bars = ['radial-bars', 'linear-bars', 'center-bars', 'blocks', 'dots', 'arc', 'waveform'].includes(style);
+    const peaks = ['radial-bars', 'linear-bars', 'blocks', 'dots', 'arc'].includes(style);
     const segmented = style === 'blocks' || style === 'dots';
+    const bands = !['oscilloscope', 'circle-scope', 'ribbons', 'rings'].includes(style);
+    const echo = ['radial-bars', 'radial-wave', 'circle-scope', 'petals'].includes(style);
+    const layersLabel = style === 'rings' ? 'Rings' : style === 'ribbons' ? 'Ribbons' : style === 'petals' ? 'Petal layers' : 'Layers';
+    const bandsLabel = style === 'waveform' ? 'Bars' : style === 'petals' ? 'Bands (petals)' : 'Bands';
     return (
         <div className="panel">
             <Section title="Spectrum">
-                <Select label="Style" path="spectrum.style" options={SPECTRUM_STYLES.map((s) => ({ value: s, label: SPEC_LABELS[s] }))} />
+                <Select label="Style" path="spectrum.style" options={SPEC_OPTIONS} />
                 {style !== 'none' && (
                     <>
-                        {style !== 'oscilloscope' && style !== 'circle-scope' && <Slider label="Bands" path="spectrum.bars" min={16} max={160} step={1} />}
+                        {bands && <Slider label={bandsLabel} path="spectrum.bars" min={16} max={160} step={1} />}
                         {radial ? (
                             <Slider label="Radius" path="spectrum.radius" min={0.05} max={0.4} step={0.005} />
                         ) : (
@@ -379,10 +438,11 @@ export function ElementsPanel() {
                         )}
                         <Slider label="Height" path="spectrum.height" min={0.02} max={0.45} step={0.005} />
                         {!segmented && <Slider label="Thickness" path="spectrum.thickness" min={0} max={0.02} step={0.0005} digits={4} />}
-                        {bars && <Slider label="Gap" path="spectrum.gap" min={0} max={0.9} />}
-                        {bars && <Slider label="Smoothing" path="spectrum.smooth" hint="Blends each bar with its neighbours into soft hills" />}
+                        {(bars || style === 'rings') && <Slider label="Gap" path="spectrum.gap" min={0} max={0.9} />}
+                        {style === 'ridges' && <Slider label="Line spacing" path="spectrum.gap" min={0} max={0.9} />}
+                        {bars && style !== 'waveform' && <Slider label="Smoothing" path="spectrum.smooth" hint="Blends each bar with its neighbours into soft hills" />}
                         {peaks && <Toggle label="Peak caps" path="spectrum.peaks" hint="Small caps that hold at the peak and fall slowly" />}
-                        {layered && <Slider label="Layers" path="spectrum.layers" min={1} max={8} step={1} />}
+                        {layered && <Slider label={layersLabel} path="spectrum.layers" min={1} max={8} step={1} />}
                         <Toggle label="Mirror" path="spectrum.mirror" />
                         {radial && <Slider label="Rotation" path="spectrum.rotate" min={-180} max={180} step={1} unit="°" />}
                         <Segmented
@@ -396,7 +456,7 @@ export function ElementsPanel() {
                             ]}
                         />
                         <Slider label="Kick bounce" path="spectrum.kickScale" min={0} max={1.5} />
-                        {radial && <Slider label="Kick echo" path="spectrum.echo" hint="Copies of the spectrum fly outward as rings on each kick" />}
+                        {echo && <Slider label="Kick echo" path="spectrum.echo" hint="Copies of the spectrum fly outward as rings on each kick" />}
                         <Slider label="Opacity" path="spectrum.opacity" />
                     </>
                 )}
@@ -441,10 +501,7 @@ export function ElementsPanel() {
             </Section>
 
             <Section title="Particles">
-                <Segmented
-                    path="particles.mode"
-                    options={PARTICLE_MODES.map((m) => ({ value: m, label: m === 'none' ? 'Off' : m === 'sphere' ? '3D sphere' : m[0].toUpperCase() + m.slice(1) }))}
-                />
+                <Select label="Type" path="particles.mode" options={PARTICLE_MODES.map((m) => ({ value: m, label: PARTICLE_LABELS[m] }))} />
                 {pmode !== 'none' && (
                     <>
                         <Slider label="Amount" path="particles.count" min={20} max={2500} step={10} />
@@ -717,6 +774,8 @@ export function FxPanel() {
                 <Slider label="Grain" path="fx.grain" hint="Grain makes video files bigger; keep it low for YouTube" />
                 <Slider label="Scanlines" path="fx.scanlines" />
                 <Slider label="VHS tape" path="fx.vhs" hint="Wobbly lines, colour bleed and tracking noise" />
+                <Slider label="Old film" path="fx.oldFilm" hint="Sepia tint, flicker, dust and scratches" />
+                <Slider label="Pixelate" path="fx.pixelate" hint="Chunky pixels and fewer colours for an 8-bit look" />
                 <Slider label="Letterbox" path="fx.letterbox" />
                 <Slider label="Fade in" path="fx.fadeIn" min={0} max={8} step={0.1} unit=" s" />
                 <Slider label="Fade out" path="fx.fadeOut" min={0} max={8} step={0.1} unit=" s" />

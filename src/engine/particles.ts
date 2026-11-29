@@ -3,7 +3,8 @@
 //
 // Instance layout (8 floats): x, y, size, alpha, dirX, dirY, stretch, colour.
 // The colour value also carries the shape: colour + 10 * shape
-// (0 = soft dot / streak, 1 = confetti rectangle).
+// (0 = soft dot / streak, 1 = confetti rectangle, 2 = bubble, 3 = snowflake,
+// 4 = heart, 5 = petal, 6 = music note).
 
 import type { Features } from '../audio/features';
 import { mulberry32 } from '../audio/dsp';
@@ -30,12 +31,16 @@ export class ParticleSystem {
     private readonly rot = new Float32Array(MAX_PARTICLES);
     private readonly spinV = new Float32Array(MAX_PARTICLES);
     private readonly kind = new Uint8Array(MAX_PARTICLES);
+    /** per-mode extra value (depth for snow / rain / bubbles, blink rate for fireflies) */
+    private readonly aux = new Float32Array(MAX_PARTICLES);
     private alive = 0;
     private rng = mulberry32(1);
     private mode = 'none';
     private spawnAcc = 0;
     private time = 0;
     private sphereRot = 0;
+    /** rising / falling modes start with a field already spread over the frame */
+    private prefilled = false;
 
     reset(seed = 1): void {
         this.rng = mulberry32(seed);
@@ -43,6 +48,7 @@ export class ParticleSystem {
         this.spawnAcc = 0;
         this.time = 0;
         this.sphereRot = 0;
+        this.prefilled = false;
         this.count = 0;
     }
 
@@ -55,6 +61,7 @@ export class ParticleSystem {
         this.kind[i] = kind;
         this.rot[i] = 0;
         this.spinV[i] = 0;
+        this.aux[i] = 0;
         return i;
     }
 
@@ -73,6 +80,14 @@ export class ParticleSystem {
         this.rot[i] = this.rot[last];
         this.spinV[i] = this.spinV[last];
         this.kind[i] = this.kind[last];
+        this.aux[i] = this.aux[last];
+    }
+
+    /** How many particles to spread over the frame on the first frame of a mode (0 afterwards). */
+    private prefill(target: number): number {
+        if (this.prefilled) return 0;
+        this.prefilled = true;
+        return Math.round(target * 0.45);
     }
 
     private modeCount(): number {
@@ -181,7 +196,7 @@ export class ParticleSystem {
         const sizeMul = 0.4 + 1.6 * s.size;
 
         // ---- spawning ------------------------------------------------------------------
-        if (s.mode === 'warp' || s.mode === 'dust' || s.mode === 'orbit') {
+        if (s.mode === 'warp' || s.mode === 'dust' || s.mode === 'orbit' || s.mode === 'snow' || s.mode === 'rain' || s.mode === 'fireflies') {
             const have = this.modeCount();
             let n = Math.min(target - have, Math.ceil(target * dt * 3) + 2);
             while (n-- > 0) {
@@ -206,6 +221,33 @@ export class ParticleSystem {
                     this.vy[i] = Math.sin(a) * v;
                     this.size[i] = 0.002 + Math.pow(rnd(), 3) * 0.012;
                     this.maxLife[i] = 5 + rnd() * 8;
+                } else if (s.mode === 'snow') {
+                    // depth 0 = far (small, slow), 1 = near (big, fast)
+                    const dep = rnd();
+                    this.aux[i] = dep;
+                    this.x[i] = (rnd() * 2 - 1) * hsx * 1.1;
+                    this.y[i] = (rnd() * 2 - 1) * hsy * 1.1;
+                    this.vx[i] = (rnd() - 0.5) * 0.01;
+                    this.vy[i] = -(0.025 + 0.06 * dep);
+                    this.size[i] = 0.0016 + dep * dep * 0.0045 + rnd() * 0.0008;
+                    this.rot[i] = rnd() * Math.PI * 2;
+                    this.spinV[i] = (rnd() - 0.5) * 0.8;
+                    this.maxLife[i] = 1e9;
+                } else if (s.mode === 'rain') {
+                    const dep = rnd();
+                    this.aux[i] = dep;
+                    this.x[i] = (rnd() * 2 - 1) * hsx * 1.2;
+                    this.y[i] = (rnd() * 2 - 1) * hsy * 1.1;
+                    this.vy[i] = -(0.9 + 0.9 * dep);
+                    this.vx[i] = this.vy[i] * 0.12;
+                    this.size[i] = 0.0007 + 0.0009 * dep;
+                    this.maxLife[i] = 1e9;
+                } else if (s.mode === 'fireflies') {
+                    this.aux[i] = rnd();
+                    this.x[i] = (rnd() * 2 - 1) * hsx;
+                    this.y[i] = (rnd() * 2 - 1) * hsy;
+                    this.size[i] = 0.0016 + rnd() * 0.002;
+                    this.maxLife[i] = 1e9;
                 } else {
                     // orbit: vx = radius, vy = angle
                     this.vx[i] = ringR * (1.12 + Math.pow(rnd(), 1.5) * 1.9);
@@ -245,6 +287,80 @@ export class ParticleSystem {
                 this.vy[i] = Math.sin(a) * v;
                 this.size[i] = 0.0012 + rnd() * 0.002;
                 this.maxLife[i] = 0.5 + rnd() * 0.9;
+            }
+        } else if (s.mode === 'bubbles') {
+            this.spawnAcc += (target / 7) * dt * (1 + kick);
+            let fill = this.prefill(target);
+            while (this.spawnAcc >= 1 || fill > 0) {
+                const pre = fill > 0;
+                if (pre) fill--;
+                else this.spawnAcc -= 1;
+                const i = this.spawn();
+                if (i < 0) break;
+                const dep = rnd();
+                this.aux[i] = dep;
+                this.x[i] = (rnd() * 2 - 1) * hsx;
+                this.y[i] = pre ? (rnd() * 2 - 1) * hsy : -hsy - 0.03;
+                this.vx[i] = 0;
+                this.vy[i] = 0.03 + 0.06 * dep + rnd() * 0.02;
+                this.size[i] = 0.004 + dep * dep * 0.011;
+                this.maxLife[i] = 5 + rnd() * 9;
+                if (pre) this.life[i] = rnd() * this.maxLife[i] * 0.6;
+            }
+        } else if (s.mode === 'petals') {
+            this.spawnAcc += (target / 9) * dt;
+            let fill = this.prefill(target);
+            while (this.spawnAcc >= 1 || fill > 0) {
+                const pre = fill > 0;
+                if (pre) fill--;
+                else this.spawnAcc -= 1;
+                const i = this.spawn();
+                if (i < 0) break;
+                // mostly from the left half, the breeze carries them across
+                this.x[i] = pre ? (rnd() * 2 - 1) * hsx * 1.1 : (rnd() * 2.4 - 1.4) * hsx;
+                this.y[i] = pre ? (rnd() * 2 - 1) * hsy : hsy + 0.04;
+                this.vx[i] = 0.03 + rnd() * 0.05;
+                this.vy[i] = -0.03 - rnd() * 0.04;
+                this.size[i] = 0.005 + rnd() * 0.005;
+                this.maxLife[i] = 16;
+                this.rot[i] = rnd() * Math.PI * 2;
+                this.spinV[i] = (rnd() - 0.5) * 2.5;
+            }
+        } else if (s.mode === 'hearts') {
+            this.spawnAcc += (target / 8) * dt * (1 + kick * 0.5);
+            let fill = this.prefill(target);
+            while (this.spawnAcc >= 1 || fill > 0) {
+                const pre = fill > 0;
+                if (pre) fill--;
+                else this.spawnAcc -= 1;
+                const i = this.spawn();
+                if (i < 0) break;
+                this.x[i] = (rnd() * 2 - 1) * hsx * 0.95;
+                this.y[i] = pre ? (rnd() * 2 - 1) * hsy : -hsy - 0.03;
+                this.vy[i] = 0.04 + rnd() * 0.05;
+                this.size[i] = 0.006 + rnd() * 0.008;
+                this.maxLife[i] = 8 + rnd() * 6;
+                if (pre) this.life[i] = rnd() * this.maxLife[i] * 0.6;
+            }
+        } else if (s.mode === 'notes') {
+            // a gentle trickle, plus a few notes popping off the ring on every kick
+            this.spawnAcc += target * 0.06 * dt;
+            let burst = f.kickHit > 0 ? Math.round(target * 0.04 * f.kickHit * (0.4 + 0.6 * s.kickBoost) * dyn) : 0;
+            while (this.spawnAcc >= 1 || burst > 0) {
+                if (burst > 0) burst--;
+                else this.spawnAcc -= 1;
+                const i = this.spawn();
+                if (i < 0) break;
+                const a = rnd() * Math.PI * 2;
+                this.x[i] = cx + Math.cos(a) * ringR * 1.05;
+                this.y[i] = cy + Math.sin(a) * ringR * 1.05;
+                const v = 0.05 + rnd() * 0.08;
+                this.vx[i] = Math.cos(a) * v;
+                this.vy[i] = Math.sin(a) * v + 0.02;
+                this.size[i] = 0.008 + rnd() * 0.007;
+                this.maxLife[i] = 2.5 + rnd() * 2.5;
+                this.rot[i] = (rnd() - 0.5) * 0.6;
+                this.spinV[i] = (rnd() - 0.5) * 0.8;
             }
         } else if (s.mode === 'confetti') {
             // a light drizzle that grows with the intensity, cannons on every drop
@@ -352,6 +468,109 @@ export class ParticleSystem {
                 dirY = Math.cos(a);
                 stretch = Math.min(9, w * radius * 26);
                 alpha *= Math.min(1, life * 1.5) * (0.55 + 0.45 * Math.sin(t * 3 + sd * 50));
+            } else if (s.mode === 'snow') {
+                const dep = this.aux[i];
+                const sway = Math.sin(t * (0.6 + sd) + sd * 40) * (0.012 + 0.02 * dep);
+                const gust = 1 + kick * 0.8;
+                this.x[i] += (this.vx[i] + sway) * dt * speed * gust;
+                this.y[i] += this.vy[i] * dt * speed * gust;
+                this.rot[i] += this.spinV[i] * dt;
+                if (this.y[i] < -hsy - 0.05) {
+                    this.y[i] = hsy + 0.05;
+                    this.x[i] = (rnd() * 2 - 1) * hsx * 1.1;
+                }
+                if (this.x[i] > hsx + 0.06) this.x[i] = -hsx - 0.06;
+                if (this.x[i] < -hsx - 0.06) this.x[i] = hsx + 0.06;
+                alpha *= (0.35 + 0.65 * dep) * Math.min(1, life * 1.5);
+                dirX = Math.cos(this.rot[i]);
+                dirY = Math.sin(this.rot[i]);
+                // near flakes are drawn as crystals, far ones as soft dots
+                if (dep > 0.55) {
+                    shape = 3;
+                    sz *= 2.4;
+                }
+            } else if (s.mode === 'rain') {
+                const dep = this.aux[i];
+                this.x[i] += this.vx[i] * dt * speed;
+                this.y[i] += this.vy[i] * dt * speed;
+                if (this.y[i] < -hsy - 0.1) {
+                    this.y[i] = hsy + 0.1 + rnd() * 0.1;
+                    this.x[i] = (rnd() * 2 - 1) * hsx * 1.2 + 0.1;
+                }
+                if (this.x[i] < -hsx - 0.15) this.x[i] += 2 * hsx + 0.3;
+                alpha *= 0.25 + 0.45 * dep;
+                stretch = 8 + 10 * dep;
+                dirX = this.vx[i];
+                dirY = this.vy[i];
+            } else if (s.mode === 'fireflies') {
+                const a = sd * 40 + t * (0.25 + 0.3 * sd) + Math.sin(t * 0.7 + sd * 20) * 1.5;
+                const v = (0.012 + 0.02 * sd) * dt * speed * (1 + kick);
+                this.x[i] += Math.cos(a) * v;
+                this.y[i] += Math.sin(a) * v + 0.003 * dt;
+                if (this.x[i] > hsx + 0.05) this.x[i] = -hsx - 0.05;
+                if (this.x[i] < -hsx - 0.05) this.x[i] = hsx + 0.05;
+                if (this.y[i] > hsy + 0.05) this.y[i] = -hsy - 0.05;
+                if (this.y[i] < -hsy - 0.05) this.y[i] = hsy + 0.05;
+                const blink = Math.pow(0.5 + 0.5 * Math.sin(t * (0.8 + 1.6 * this.aux[i]) + sd * 60), 3);
+                alpha *= Math.min(1, life) * (0.15 + 0.85 * blink) * (0.6 + 0.4 * f.energy + 0.6 * kick);
+                sz *= 1 + 0.6 * blink;
+            } else if (s.mode === 'bubbles') {
+                this.x[i] += Math.sin(t * 1.8 + sd * 30) * 0.015 * dt * speed;
+                this.y[i] += this.vy[i] * dt * speed * (1 + kick * 0.8);
+                const k = life / this.maxLife[i];
+                alpha *= Math.min(1, life * 2) * (k > 0.92 ? (1 - k) / 0.08 : 1) * (0.5 + 0.5 * this.aux[i]);
+                sz *= 1 + 0.08 * Math.sin(t * 5 + sd * 20) + 0.15 * kick;
+                shape = 2;
+                if (this.y[i] > hsy + 0.05) {
+                    this.kill(i);
+                    i--;
+                    continue;
+                }
+            } else if (s.mode === 'petals') {
+                const flutter = Math.sin(t * (1.2 + sd) + sd * 20);
+                this.x[i] += (this.vx[i] + flutter * 0.02) * dt * speed * (1 + kick * 0.5);
+                this.y[i] += (this.vy[i] + Math.cos(t * 1.7 + sd * 11) * 0.01) * dt * speed;
+                this.rot[i] += this.spinV[i] * dt;
+                alpha *= Math.min(1, life * 1.5);
+                dirX = Math.cos(this.rot[i]);
+                dirY = Math.sin(this.rot[i]);
+                stretch = 0.35 + 0.65 * Math.abs(Math.cos(t * (1.5 + sd * 2) + sd * 10));
+                shape = 5;
+                if (this.y[i] < -hsy - 0.06 || this.x[i] > hsx + 0.06) {
+                    this.kill(i);
+                    i--;
+                    continue;
+                }
+            } else if (s.mode === 'hearts') {
+                const sway = Math.sin(t * 1.3 + sd * 25);
+                this.x[i] += sway * 0.02 * dt * speed;
+                this.y[i] += this.vy[i] * dt * speed;
+                const tilt = sway * 0.35;
+                dirX = Math.cos(tilt);
+                dirY = Math.sin(tilt);
+                const k = life / this.maxLife[i];
+                alpha *= Math.min(1, life * 1.5) * Math.min(1, (1 - k) * 4);
+                sz *= 1 + 0.3 * kick + 0.06 * Math.sin(t * 6 + sd * 9);
+                shape = 4;
+                if (this.y[i] > hsy + 0.06) {
+                    this.kill(i);
+                    i--;
+                    continue;
+                }
+            } else if (s.mode === 'notes') {
+                const drag = Math.exp(-dt * 0.6);
+                this.vx[i] *= drag;
+                this.vy[i] = this.vy[i] * drag + 0.01 * dt;
+                this.x[i] += this.vx[i] * dt * speed;
+                this.y[i] += this.vy[i] * dt * speed;
+                this.rot[i] += this.spinV[i] * dt * 0.5;
+                const k = life / this.maxLife[i];
+                alpha *= Math.min(1, life * 3) * (1 - k * k);
+                const ang = this.rot[i] + Math.sin(t * 2 + sd * 10) * 0.15;
+                dirX = Math.cos(ang);
+                dirY = Math.sin(ang);
+                sz *= 1 + 0.2 * kick;
+                shape = 6;
             } else if (s.mode === 'confetti') {
                 const drag = Math.exp(-dt * 1.6);
                 this.vx[i] = this.vx[i] * drag + Math.sin(t * 2.2 + sd * 20) * 0.06 * dt;

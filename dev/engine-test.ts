@@ -38,7 +38,7 @@ const log = (m: string) => { (document.getElementById('log') as HTMLElement).tex
   g.fillText('HQ TV', 128, 66);
   const wm = { id: 'wm', source: wmCanvas, width: 256, height: 128 };
 
-  (window as unknown as Record<string, unknown>).renderAt = async (t: number, presetId: string | null, patch: unknown, w = 960, h = 540, pre = 1) => {
+  (window as unknown as Record<string, unknown>).renderAt = async (t: number, presetId: string | null, patch: unknown, w = 960, h = 540, pre = 1, fps = 60) => {
     let p = createDefaultProject();
     p.meta = { artist: 'D-STRUCTOR', title: 'Kickstorm' };
     const preset = PRESETS.find((x) => x.id === presetId);
@@ -49,7 +49,6 @@ const log = (m: string) => { (document.getElementById('log') as HTMLElement).tex
     engine.setSize(w, h);
     engine.reset();
     fe.reset();
-    const fps = 60;
     let frame = 0;
     const react = { ...DEFAULT_REACT, kickDecay: p.sync.kickDecay, spectrumRelease: p.spectrum.release, spectrum: { ...DEFAULT_REACT.spectrum, bars: p.spectrum.bars, minHz: p.spectrum.minHz, maxHz: p.spectrum.maxHz, gainDb: p.spectrum.gainDb, rangeDb: p.spectrum.rangeDb, tiltDb: p.spectrum.tiltDb } };
     for (let tt = Math.max(0, t - pre); tt <= t + 1e-6; tt += 1 / fps) {

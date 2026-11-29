@@ -78,16 +78,31 @@ export function Toggle({ label, path, hint }: { label: string; path: string; hin
     );
 }
 
-export function Select<T extends string>({ label, path, options }: { label: string; path: string; options: { value: T; label: string }[] }) {
+export interface SelectOption<T extends string> {
+    value: T;
+    label: string;
+    /** options with a group are shown under an <optgroup> heading */
+    group?: string;
+}
+
+export function Select<T extends string>({ label, path, options }: { label: string; path: string; options: SelectOption<T>[] }) {
     const [v, set] = useBind<T>(path);
+    const loose = options.filter((o) => !o.group);
+    const groups = Array.from(new Set(options.filter((o) => o.group).map((o) => o.group as string)));
+    const opt = (o: SelectOption<T>) => (
+        <option key={o.value} value={o.value}>
+            {o.label}
+        </option>
+    );
     return (
         <label className="ctl select">
             <span className="lbl">{label}</span>
             <select value={v} onChange={(e) => set(e.target.value as T)}>
-                {options.map((o) => (
-                    <option key={o.value} value={o.value}>
-                        {o.label}
-                    </option>
+                {loose.map(opt)}
+                {groups.map((g) => (
+                    <optgroup key={g} label={g}>
+                        {options.filter((o) => o.group === g).map(opt)}
+                    </optgroup>
                 ))}
             </select>
         </label>

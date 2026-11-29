@@ -119,6 +119,8 @@ uniform float uVignette;
 uniform float uGrain;
 uniform float uScan;
 uniform float uVhs;
+uniform float uPixel;
+uniform float uOldFilm;
 uniform float uExposure;
 uniform float uContrast;
 uniform float uSaturation;
@@ -179,6 +181,14 @@ void main() {
         uv.x += smoothstep(0.03, 0.0, vUv.y) * (0.006 + 0.02 * hash21(vec2(vhsLine, vhsT + 3.0))) * uVhs;
     }
 
+    // chunky pixels: snap the lookup to a coarse grid (square cells on any aspect)
+    if (uPixel > 0.001) {
+        float cs = mix(0.0025, 0.022, uPixel);
+        vec2 pp = (uv - 0.5) * s;
+        pp = (floor(pp / cs) + 0.5) * cs;
+        uv = pp / s + 0.5;
+    }
+
     vec2 dir = (uv - 0.5);
     float ca = uCA * 0.01 + uGlitch * 0.012;
     vec3 col;
@@ -225,6 +235,35 @@ void main() {
         col += ((stat - 0.5) * 0.18 + 0.025) * uVhs * vhsBand;
         col = mix(col, vec3(stat * 0.8), smoothstep(0.025, 0.0, vUv.y) * 0.7 * uVhs);
         col *= 1.0 - 0.1 * uVhs * (0.5 + 0.5 * sin(vUv.y * uRes.y * PI * 0.5));
+    }
+
+    // fewer colour levels with the pixel look (8-bit palette feel)
+    if (uPixel > 0.001) {
+        float lv = mix(40.0, 5.0, pow(uPixel, 1.5));
+        col = floor(col * lv + 0.5) / lv;
+    }
+
+    // old film: sepia tint, exposure flicker, vertical scratches and dust specks
+    if (uOldFilm > 0.001) {
+        float fr = floor(uTime * 18.0);
+        float lum = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(col, lum * vec3(1.08, 0.94, 0.74), 0.7 * uOldFilm);
+        col *= 1.0 + (hash11(fr * 1.7) - 0.5) * 0.14 * uOldFilm;
+        for (int i = 0; i < 2; i++) {
+            float fi = float(i);
+            float h = hash11(fr * 3.1 + fi * 7.7);
+            if (h < 0.5) continue;
+            float sx = hash11(fr * 5.3 + fi * 1.9);
+            float d = abs(vUv.x - sx) * uRes.x / max(1.0, uRes.y / 720.0);
+            float wob = 0.6 + 0.4 * sin(vUv.y * 30.0 + h * 9.0);
+            col = mix(col, vec3(0.9, 0.86, 0.75), smoothstep(1.3, 0.0, d) * 0.45 * uOldFilm * wob);
+        }
+        vec2 dg = vUv * vec2(s.x / s.y, 1.0) * 40.0;
+        vec2 did = floor(dg);
+        if (hash21(did + fr * 13.1) > 0.996) {
+            vec2 o = hash22(did + fr) * 0.6 + 0.2;
+            col *= 1.0 - smoothstep(0.14, 0.04, length(fract(dg) - o)) * 0.75 * uOldFilm;
+        }
     }
 
     vec2 vq = vUv - 0.5;

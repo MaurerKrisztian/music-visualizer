@@ -43,6 +43,12 @@ Every frame is a pure function of **(project settings, audio features at time t)
 - [x] Popular styles: sci-fi HUD circle, liquid orb, 3D particle sphere, VHS tape effect, smoothed bars, and a "Popular styles" preset group (bass circle, label bars, HUD, orb, sphere, retro VHS, psychedelic feedback).
 - [x] Auto-deploy to GitHub Pages on every push to `main`.
 - [x] Runs as a Claude artifact (saves through the viewer's downloads capability; MP4 falls back to Opus audio when WASM is blocked).
+- [x] Any genre and podcasts:
+  - 11 new backgrounds: city, aurora, night sky, ocean, clouds, rainy window, bokeh, silk, shapes, digital rain, sunburst
+  - 7 new spectrum styles: voice ribbons, scrolling waveform, ridgelines, spectrogram, flower, arc, level rings
+  - 7 new particle types: snow, rain, bubbles, fireflies, petals, hearts, music notes
+  - light leaks, old film and pixelate effects, and 7 new fonts
+  - 25 new presets in genre groups (electronic, chill/lo-fi, pop/rock/hip-hop, podcast and voice)
 
 ## Next
 
@@ -50,5 +56,6 @@ Every frame is a pure function of **(project settings, audio features at time t)
 - [ ] Per-section spectrum/particle styles (beyond background and colours).
 - [ ] Batch export (16:9 and 9:16 in one go).
 - [ ] Render the export in a worker with OffscreenCanvas so the UI stays responsive.
-- [ ] More backgrounds (3D city, VHS tape).
+- [ ] More backgrounds (3D city fly-through, VHS tape).
+- [ ] Analysis tuned for music without a steady kick (classical, ambient, speech): onset- and vocal-driven pulses.
 - [ ] Tune kick/drop detection on a set of real hardstyle, rawstyle and uptempo tracks (so far tested on synthetic tracks and the demo).

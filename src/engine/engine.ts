@@ -44,7 +44,7 @@ export interface EngineOptions {
     fontsVersion?: () => number;
 }
 
-const SPEC_HIST = 64;
+const SPEC_HIST = 128;
 /** history rows per second (frame-rate independent scrolling) */
 const SPEC_RATE = 40;
 const BLOOM_LEVELS = 6;
@@ -62,7 +62,18 @@ const STYLE_INDEX: Record<string, number> = {
     line: 10,
     hud: 11,
     blob: 12,
+    ribbons: 13,
+    waveform: 14,
+    ridges: 15,
+    spectrogram: 16,
+    petals: 17,
+    arc: 18,
+    rings: 19,
 };
+/** Styles drawn around the centre position (the rest use the spectrum x / y). */
+const RADIAL_STYLES = new Set(['radial-bars', 'radial-wave', 'circle-scope', 'hud', 'blob', 'petals', 'arc', 'rings']);
+/** Styles drawn after the trails with normal blending, so their dark fill hides what is behind them. */
+const OPAQUE_STYLES = new Set(['terrain', 'ridges']);
 const COLOR_INDEX: Record<string, number> = { palette: 0, reactive: 1, rainbow: 2, mono: 3 };
 const ANIM_INDEX: Record<string, number> = { none: 0, wave: 1, bounce: 2, jitter: 3, flicker: 4, explode: 5 };
 
@@ -95,6 +106,9 @@ export class Engine {
     private specAcc = 0;
     private readonly waveTex: WebGLTexture;
     private readonly waveData = new Float32Array(WAVE_POINTS * 2);
+    /** loudness per spectrum history row (for the scrolling waveform) */
+    private readonly levelTex: WebGLTexture;
+    private readonly levelData = new Float32Array(SPEC_HIST);
     private readonly particles = new ParticleSystem();
     private readonly particleVao: WebGLVertexArrayObject;
     private readonly particleBuf: WebGLBuffer;
@@ -157,6 +171,7 @@ export class Engine {
         this.peakTex = createDataTexture(gl, 64, 1, gl.NEAREST);
         this.specBars = 64;
         this.waveTex = createDataTexture(gl, WAVE_POINTS, 2, gl.LINEAR);
+        this.levelTex = createDataTexture(gl, SPEC_HIST, 1, gl.NEAREST);
 
         this.blackTex = gl.createTexture()!;
         gl.bindTexture(gl.TEXTURE_2D, this.blackTex);
@@ -218,6 +233,7 @@ export class Engine {
         this.particles.reset(seed);
         this.fbValid = false;
         this.specAcc = 0;
+        this.levelData.fill(0);
     }
 
     private bgProgram(mode: BackgroundMode): Program {
@@ -273,6 +289,11 @@ export class Engine {
         gl.bindTexture(gl.TEXTURE_2D, this.peakTex);
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, bars, 1, gl.RED, gl.FLOAT, f.peaks);
         gl.bindTexture(gl.TEXTURE_2D, this.specTex);
+        // loudness: the detected energy blended with the mean spectrum level (reacts faster, follows voices)
+        let mean = 0;
+        for (let i = 0; i < bars; i++) mean += f.spectrum[i];
+        mean /= Math.max(1, bars);
+        const level = Math.min(1, 0.45 * f.energy + 0.55 * Math.min(1, mean * 1.7));
         if (dt > 0) {
             this.specAcc += dt * SPEC_RATE;
             let n = 0;
@@ -280,12 +301,16 @@ export class Engine {
                 this.specAcc -= 1;
                 this.specRow = (this.specRow + 1) % SPEC_HIST;
                 gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, this.specRow, bars, 1, gl.RED, gl.FLOAT, f.spectrum);
+                this.levelData[this.specRow] = level;
                 n++;
             }
             this.specAcc = Math.min(this.specAcc, 0.999);
         }
         // the newest row is always live
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, this.specRow, bars, 1, gl.RED, gl.FLOAT, f.spectrum);
+        this.levelData[this.specRow] = level;
+        gl.bindTexture(gl.TEXTURE_2D, this.levelTex);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SPEC_HIST, 1, gl.RED, gl.FLOAT, this.levelData);
         this.waveData.set(f.wave, 0);
         this.waveData.set(f.waveR, WAVE_POINTS);
         gl.bindTexture(gl.TEXTURE_2D, this.waveTex);
@@ -454,7 +479,8 @@ export class Engine {
             }
         }
         const rays = ov.rays ?? 0;
-        if (ov.fire > 0.001 || ov.lasers > 0.001 || ov.smoke > 0.001 || rays > 0.001 || boltAge < 0.3) {
+        const leaks = ov.leaks ?? 0;
+        if (ov.fire > 0.001 || ov.lasers > 0.001 || ov.smoke > 0.001 || rays > 0.001 || leaks > 0.001 || boltAge < 0.3) {
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.ONE, gl.ONE);
             const op = this.progs.overlay.use();
@@ -467,7 +493,8 @@ export class Engine {
                 .v2('uRaysCenter', P.center.x * hsx, P.center.y * hsy)
                 .f('uBoltAmt', boltAge < 0.3 ? ov.lightning : 0)
                 .f('uBoltAge', boltAge)
-                .f('uBoltSeed', boltSeed);
+                .f('uBoltSeed', boltSeed)
+                .f('uLeakAmt', leaks);
             this.draw();
         }
         this.boltFlash = boltAge < 0.3 ? ov.lightning * Math.exp(-boltAge / 0.06) * (boltAge < 0.05 || hash1(Math.floor(boltAge * 50) + boltSeed) > 0.3 ? 1 : 0.3) : 0;
@@ -501,7 +528,7 @@ export class Engine {
         const sp = P.spectrum;
         const ctrX = P.center.x * hsx;
         const ctrY = P.center.y * hsy;
-        const radialStyle = sp.style.startsWith('radial') || sp.style === 'circle-scope' || sp.style === 'hud' || sp.style === 'blob';
+        const radialStyle = RADIAL_STYLES.has(sp.style);
         const drawSpectrum = () => {
             const kickScale = 1 + sp.kickScale * k15 * 0.12;
             const spg = this.progs.spectrum.use();
@@ -516,6 +543,7 @@ export class Engine {
                 .f('uSpEcho', sp.echo ?? 0)
                 .f('uSpSmooth', sp.smooth ?? 0)
                 .tex('uWave', this.waveTex)
+                .tex('uLevel', this.levelTex)
                 .i('uStyle', STYLE_INDEX[sp.style] ?? 0)
                 .v2('uSpCenter', radialStyle ? ctrX : sp.x * hsx, radialStyle ? ctrY : sp.y * hsy)
                 .f('uSpRadius', sp.radius * kickScale)
@@ -530,8 +558,8 @@ export class Engine {
                 .i('uSpColor', COLOR_INDEX[sp.colorMode] ?? 0);
             this.draw();
         };
-        const terrainStyle = sp.style === 'terrain';
-        if (sp.style !== 'none' && !terrainStyle) drawSpectrum();
+        const opaqueStyle = OPAQUE_STYLES.has(sp.style);
+        if (sp.style !== 'none' && !opaqueStyle) drawSpectrum();
         const pc = P.particles;
         this.particles.update(dt, pc, f, hsx, hsy, ctrX, ctrY, (P.center.enabled ? P.center.radius : sp.radius) * (1 + P.center.kickScale * k15 * 0.12), dyn);
         if (this.particles.count > 0) {
@@ -577,8 +605,8 @@ export class Engine {
             this.draw();
         }
 
-        // terrain is opaque: its mountains hide what is behind them
-        if (terrainStyle) {
+        // terrain and ridgelines are opaque: their dark fill hides what is behind them
+        if (opaqueStyle) {
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
             drawSpectrum();
@@ -822,6 +850,8 @@ export class Engine {
             .f('uGrain', fx.grain)
             .f('uScan', fx.scanlines)
             .f('uVhs', fx.vhs ?? 0)
+            .f('uPixel', fx.pixelate ?? 0)
+            .f('uOldFilm', fx.oldFilm ?? 0)
             .f('uExposure', fx.exposure)
             .f('uContrast', fx.contrast)
             .f('uSaturation', fx.saturation)
@@ -851,6 +881,7 @@ export class Engine {
         gl.deleteTexture(this.specTex);
         gl.deleteTexture(this.peakTex);
         gl.deleteTexture(this.waveTex);
+        gl.deleteTexture(this.levelTex);
         gl.deleteTexture(this.blackTex);
         this.text.dispose();
         if (this.opts.loseContextOnDispose) gl.getExtension('WEBGL_lose_context')?.loseContext();

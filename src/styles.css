@@ -704,6 +704,21 @@ input[type='color']::-webkit-color-swatch {
     text-transform: uppercase;
     color: var(--dim);
 }
+.preset-group {
+    scroll-margin-top: 8px;
+}
+.preset-jump {
+    margin-top: 10px;
+}
+.preset-jump .chip {
+    border-color: var(--line);
+    background: var(--panel);
+    color: var(--muted);
+}
+.preset-jump .chip:hover {
+    border-color: var(--accent);
+    color: inherit;
+}
 .preset-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
