@@ -834,6 +834,26 @@ input[type='color']::-webkit-color-swatch {
     border-color: var(--accent);
     color: var(--accent);
 }
+.sample-credit {
+    margin: 2px 0 0;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--muted);
+}
+.sample-credit a {
+    color: var(--text);
+}
+.sample-credit .link {
+    display: inline;
+    margin-left: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
 .cover-colours {
     align-self: flex-start;
     margin: 2px 0 4px;

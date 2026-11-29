@@ -26,3 +26,6 @@ dist-ssr
 # build caches
 .vite
 *.tsbuildinfo
+
+# full downloads for scripts/fetch-cc-samples.py
+dev/cc-cache

@@ -17,6 +17,14 @@ import type { Project } from '../project/types';
 import demoUrl from '../assets/demo.mp3';
 import houseUrl from '../assets/sample-house.mp3';
 import lofiUrl from '../assets/sample-lofi.mp3';
+import ccAmbientUrl from '../assets/cc-ambient.mp3';
+import ccFunkUrl from '../assets/cc-funk.mp3';
+import ccHiphopUrl from '../assets/cc-hiphop.mp3';
+import ccJazzUrl from '../assets/cc-jazz.mp3';
+import ccMetalUrl from '../assets/cc-metal.mp3';
+import ccPianoUrl from '../assets/cc-piano.mp3';
+import ccRockUrl from '../assets/cc-rock.mp3';
+import ccSynthwaveUrl from '../assets/cc-synthwave.mp3';
 
 export interface TrackInfo {
     name: string;
@@ -190,19 +198,57 @@ export async function loadAudio(blob: Blob, name: string, opts: { isDemo?: boole
     }
 }
 
-/** Original sample tracks made for trying the app (see scripts/make-demo.py and make-samples.py). */
-export const SAMPLES: { id: string; name: string; label: string; url: string; tip?: string }[] = [
+export interface SampleTrack {
+    id: string;
+    name: string;
+    label: string;
+    url: string;
+    tip?: string;
+    /** Set for tracks by other artists: shown in the app and put into the artist/title text. */
+    credit?: { artist: string; title: string; source: string; sourceUrl: string; license: string; licenseUrl: string };
+}
+
+const MACLEOD = (title: string, page: string) => ({
+    artist: 'Kevin MacLeod',
+    title,
+    source: 'incompetech.com',
+    sourceUrl: `https://incompetech.com/music/royalty-free/index.html?isrc=${page}`,
+    license: 'CC BY 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
+});
+
+/**
+ * Sample tracks for trying the app. The first three are original and synthesised by
+ * scripts/make-demo.py and make-samples.py; the rest are 70 s excerpts of Creative
+ * Commons tracks (scripts/fetch-cc-samples.py) and carry a credit.
+ */
+export const SAMPLES: SampleTrack[] = [
     { id: 'hardstyle', name: 'Canvasbeats demo (150 BPM)', label: 'Hardstyle · 150 BPM', url: demoUrl },
     { id: 'lofi', name: 'Lo-fi night (82 BPM sample)', label: 'Lo-fi · 82 BPM', url: lofiUrl, tip: 'It goes well with the Lo-fi Room look.' },
     { id: 'house', name: 'Sunset house (122 BPM sample)', label: 'House · 122 BPM', url: houseUrl, tip: 'It has a breakdown, a build-up and a drop at 0:39.' },
+    { id: 'rock', name: 'Kevin MacLeod - Exhilarate', label: 'Rock', url: ccRockUrl, tip: 'Try the Rock Stage look.', credit: MACLEOD('Exhilarate', 'USUAN1300028') },
+    { id: 'metal', name: 'Kevin MacLeod - Metalmania', label: 'Metal', url: ccMetalUrl, tip: 'Try the Metal Storm look.', credit: MACLEOD('Metalmania', 'USUAN1700023') },
+    { id: 'funk', name: 'Kevin MacLeod - Funky Chunk', label: 'Funk', url: ccFunkUrl, tip: 'Try the Pop Party look.', credit: MACLEOD('Funky Chunk', 'USUAN1500054') },
+    { id: 'synthwave', name: 'Kevin MacLeod - Newer Wave', label: 'Synthwave', url: ccSynthwaveUrl, tip: 'Try the Synthwave look.', credit: MACLEOD('Newer Wave', 'USUAN2000024') },
+    { id: 'hiphop', name: 'Kevin MacLeod - Vicious', label: 'Hip-hop', url: ccHiphopUrl, tip: 'Try the Night City look.', credit: MACLEOD('Vicious', 'USUAN1600026') },
+    { id: 'jazz', name: 'Kevin MacLeod - Deuces', label: 'Jazz', url: ccJazzUrl, tip: 'Try the Jazz Lounge look.', credit: MACLEOD('Deuces', 'USUAN1700075') },
+    { id: 'piano', name: 'Kevin MacLeod - Facile', label: 'Piano', url: ccPianoUrl, tip: 'There is no kick drum, so the visuals follow the notes. Try the Classical Gold look.', credit: MACLEOD('Facile', 'USUAN1100858') },
+    { id: 'ambient', name: 'Kevin MacLeod - Orion 300XB', label: 'Ambient', url: ccAmbientUrl, tip: 'Try the Liquid Nebula look.', credit: MACLEOD('Orion 300XB', 'USUAN1100697') },
 ];
+
+/** Credit text to paste into a video description. */
+export function creditLine(c: NonNullable<SampleTrack['credit']>): string {
+    // the attribution wording incompetech.com asks for
+    return `"${c.title}" ${c.artist} (${c.source})\nLicensed under Creative Commons: By Attribution 4.0 License\n${c.licenseUrl}`;
+}
 
 export async function loadSample(id: string): Promise<void> {
     const s = SAMPLES.find((x) => x.id === id) ?? SAMPLES[0];
     const res = await fetch(s.url);
     const blob = await res.blob();
-    await loadAudio(blob, s.name, { isDemo: true });
-    if (s.tip && appStore.get().track?.name === s.name) toast(`Loaded “${s.name}”. ${s.tip}`);
+    // credited tracks fill in the artist and title, so a video made from them shows the credit
+    await loadAudio(blob, s.name, { isDemo: true, autoMeta: !!s.credit });
+    if (s.tip && appStore.get().track?.name === s.name) toast(`Loaded “${s.credit ? s.credit.title : s.name}”. ${s.tip}`);
 }
 
 export async function loadDemo(): Promise<void> {

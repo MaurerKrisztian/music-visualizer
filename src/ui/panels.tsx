@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { startPresetPreview, stopPresetPreview, warmPresetPreview } from '../app/hoverPreview';
 import { presetThumb, renderProjectThumb, renderThumbs, subscribeThumbs, thumbsVersion } from '../app/thumbs';
-import { appStore, loadAudio, loadLyricsFile, loadSample, SAMPLES, seek, startLive, stopLive, toast } from '../app/session';
+import { appStore, creditLine, loadAudio, loadLyricsFile, loadSample, SAMPLES, seek, startLive, stopLive, toast } from '../app/session';
 import { canShareComputerAudio, canUseMicrophone } from '../audio/liveInput';
 import { assets } from '../project/assets';
 import { paletteFromImage } from '../project/coverPalette';
@@ -361,6 +361,7 @@ function LiveSection() {
 
 export function AudioPanel() {
     const track = useStore(appStore, (s) => s.track);
+    const sampleCredit = track?.isDemo ? SAMPLES.find((x) => x.name === track.name)?.credit : undefined;
     const interp = useStore(appStore, (s) => s.interp);
     const bpmOverride = useProject((p) => p.sync.bpmOverride);
     const editedDrops = useProject((p) => (p.sync.addedDrops?.length ?? 0) + (p.sync.removedDrops?.length ?? 0));
@@ -402,6 +403,18 @@ export function AudioPanel() {
                             </button>
                         ))}
                     </div>
+                    {sampleCredit && (
+                        <p className="sample-credit">
+                            Music: <a href={sampleCredit.sourceUrl} target="_blank" rel="noreferrer">“{sampleCredit.title}”</a> by {sampleCredit.artist} ({sampleCredit.source}), licensed under{' '}
+                            <a href={sampleCredit.licenseUrl} target="_blank" rel="noreferrer">
+                                {sampleCredit.license}
+                            </a>
+                            . A 70 s excerpt. If you share a video made with it, put this credit in the description.
+                            <button className="link" onClick={() => void navigator.clipboard?.writeText(creditLine(sampleCredit)).then(() => toast('Credit copied.'))}>
+                                Copy credit
+                            </button>
+                        </p>
+                    )}
                 </div>
                 <input
                     ref={input}

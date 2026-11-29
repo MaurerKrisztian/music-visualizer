@@ -6,7 +6,9 @@ A browser music visualizer for **any genre and for podcasts**: hard dance (hards
 
 ## Features
 
-- **Three original sample tracks** to try it out (Audio tab): hardstyle (150 BPM), lo-fi (82 BPM) and house (122 BPM, with a breakdown, build-up and drop). They are synthesised by scripts in this repo, so they are free to use.
+- **Sample tracks in eleven styles** to try it out (Audio tab):
+  - three originals, synthesised by scripts in this repo and free to use: hardstyle (150 BPM), lo-fi (82 BPM) and house (122 BPM, with a breakdown, build-up and drop)
+  - eight Creative Commons tracks by Kevin MacLeod, as 70-second excerpts: rock, metal, funk, synthwave, hip-hop, jazz, piano (no kick drum) and ambient. Loading one fills in the artist and title and shows the credit, with a button that copies it for a video description (see [Music credits](#music-credits)).
 - **Track analysis** (Web Worker): kick detection, BPM and beat grid, downbeats, build-ups and drops, plus an intensity curve. Music without a kick drum (piano, guitar, strings, vocals) is detected and the visuals pulse on its note onsets instead. Double-click the timeline to add or remove a drop by hand.
 - **WebGL2 engine** with:
   - 24 backgrounds in four groups:
@@ -60,8 +62,23 @@ npm run build
 ```
 
 `/dev/engine.html` renders frames of the demo track for screenshot checks.
-`scripts/make-demo.py` regenerates the bundled hardstyle demo, `scripts/make-samples.py lofi|house out.mp3` the lo-fi and house samples (numpy + ffmpeg).
+`scripts/make-demo.py` regenerates the bundled hardstyle demo, `scripts/make-samples.py lofi|house out.mp3` the lo-fi and house samples (numpy + ffmpeg). `scripts/fetch-cc-samples.py` downloads the Creative Commons tracks from incompetech.com and cuts the excerpts (ffmpeg).
 
 Every push to `main` is linted, tested, built and deployed to GitHub Pages by `.github/workflows/deploy.yml`.
 
 See [docs/PLAN.md](docs/PLAN.md) for the architecture, current status and roadmap.
+
+## Music credits
+
+The rock, metal, funk, synthwave, hip-hop, jazz, piano and ambient samples are by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: a 70-second excerpt of each track with a fade-out, loudness evened out, re-encoded to 128 kbps MP3.
+
+| Sample | Track |
+| --- | --- |
+| Rock | "Exhilarate" Kevin MacLeod (incompetech.com) |
+| Metal | "Metalmania" Kevin MacLeod (incompetech.com) |
+| Funk | "Funky Chunk" Kevin MacLeod (incompetech.com) |
+| Synthwave | "Newer Wave" Kevin MacLeod (incompetech.com) |
+| Hip-hop | "Vicious" Kevin MacLeod (incompetech.com) |
+| Jazz | "Deuces" Kevin MacLeod (incompetech.com) |
+| Piano | "Facile" Kevin MacLeod (incompetech.com) |
+| Ambient | "Orion 300XB" Kevin MacLeod (incompetech.com) |
