@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { startPresetPreview, stopPresetPreview, warmPresetPreview } from '../app/hoverPreview';
 import { presetThumb, renderThumbs, subscribeThumbs, thumbsVersion } from '../app/thumbs';
 import { appStore, loadAudio, loadDemo, loadLyricsFile, seek, toast } from '../app/session';
 import { assets } from '../project/assets';
 import { customFontList, ensureFont, FONTS } from '../project/fonts';
-import { applyPreset, PRESET_GROUPS, PRESETS, surprise } from '../project/presets';
+import { applyPreset, PRESET_GROUPS, PRESETS, surprise, type Preset } from '../project/presets';
 import { projectStore, setProject, useProject, useStore } from '../project/store';
 import { BACKGROUND_MODES, PARTICLE_MODES, SPECTRUM_STYLES, type BackgroundMode, type ParticleMode, type SpectrumStyle } from '../project/types';
 import { Color, Hint, ImageSlot, Section, Segmented, Select, Slider, TextField, Toggle } from './controls';
@@ -111,6 +112,81 @@ const PALETTES: [string, string, string][] = [
 
 // ---------------------------------------------------------------------------
 
+/** Touch screens have no hover: a long press previews a look instead. */
+const NO_HOVER = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none)').matches;
+
+/**
+ * One gallery card. Resting the pointer on it (or focusing it with the keyboard)
+ * plays the look live inside the card; on touch screens press and hold to
+ * preview without applying, tap to apply.
+ */
+function PresetCard({ preset, active, onApply }: { preset: Preset; active: boolean; onApply: () => void }) {
+    const swatch = useRef<HTMLSpanElement>(null);
+    const timer = useRef(0);
+    const held = useRef(false);
+    const begin = (delay: number) => {
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => {
+            if (swatch.current) startPresetPreview(swatch.current, preset);
+        }, delay);
+    };
+    const end = () => {
+        window.clearTimeout(timer.current);
+        if (swatch.current) stopPresetPreview(swatch.current);
+    };
+    useEffect(() => end, []);
+    const thumb = presetThumb(preset.id);
+    return (
+        <button
+            className={`preset${active ? ' on' : ''}`}
+            onPointerEnter={(e) => {
+                if (e.pointerType !== 'touch') begin(140);
+            }}
+            onPointerLeave={end}
+            onPointerDown={(e) => {
+                if (e.pointerType !== 'touch') return;
+                held.current = false;
+                window.clearTimeout(timer.current);
+                timer.current = window.setTimeout(() => {
+                    held.current = true;
+                    navigator.vibrate?.(8);
+                    if (swatch.current) startPresetPreview(swatch.current, preset);
+                }, 320);
+            }}
+            onPointerUp={(e) => {
+                if (e.pointerType === 'touch') end();
+            }}
+            onPointerCancel={end}
+            onFocus={(e) => {
+                try {
+                    if (e.currentTarget.matches(':focus-visible')) begin(250);
+                } catch {
+                    /* :focus-visible unsupported */
+                }
+            }}
+            onBlur={end}
+            onContextMenu={(e) => {
+                if (held.current) e.preventDefault();
+            }}
+            onClick={(e) => {
+                // the release after a long press only previews, it does not apply
+                if (held.current) {
+                    held.current = false;
+                    e.preventDefault();
+                    return;
+                }
+                onApply();
+            }}
+        >
+            <span ref={swatch} className="swatch" style={{ background: `linear-gradient(120deg, ${preset.swatch[0]}, ${preset.swatch[1]} 55%, ${preset.swatch[2]})` }}>
+                {thumb && <img src={thumb} alt="" loading="lazy" draggable={false} />}
+            </span>
+            <span className="preset-name">{preset.name}</span>
+            <span className="preset-tags">{preset.tags}</span>
+        </button>
+    );
+}
+
 export function LookPanel() {
     const [active, setActive] = useState<string | null>(null);
     const interp = useStore(appStore, (s) => s.interp);
@@ -124,9 +200,11 @@ export function LookPanel() {
         return () => clearTimeout(t);
     }, [interp, artist, title, bgImage, logo]);
     return (
-        <div className="panel">
+        <div className="panel" onPointerEnter={(e) => e.pointerType === 'mouse' && warmPresetPreview()}>
             <div className="row look-head">
-                <Hint>Pick a starting look, then fine-tune it in the other tabs. Your text, images and sync settings are kept.</Hint>
+                <Hint>
+                    {NO_HOVER ? 'Press and hold a look to preview it with your track, tap to use it.' : 'Hover a look to see it move with your track, click to use it.'} Then fine-tune it in the other tabs. Your text, images and sync settings are kept.
+                </Hint>
                 <button
                     className="btn small"
                     title="Random preset and colours"
@@ -154,21 +232,16 @@ export function LookPanel() {
                     </div>
                     <div className="preset-grid">
                         {list.map((p) => (
-                            <button
+                            <PresetCard
                                 key={p.id}
-                                className={`preset${active === p.id ? ' on' : ''}`}
-                                onClick={() => {
+                                preset={p}
+                                active={active === p.id}
+                                onApply={() => {
                                     projectStore.set(applyPreset(projectStore.get(), p));
                                     setActive(p.id);
                                     void ensureFont(String(p.patch.text?.font ?? 'Orbitron'));
                                 }}
-                            >
-                                <span className="swatch" style={{ background: `linear-gradient(120deg, ${p.swatch[0]}, ${p.swatch[1]} 55%, ${p.swatch[2]})` }}>
-                                    {presetThumb(p.id) && <img src={presetThumb(p.id)} alt="" loading="lazy" />}
-                                </span>
-                                <span className="preset-name">{p.name}</span>
-                                <span className="preset-tags">{p.tags}</span>
-                            </button>
+                            />
                         ))}
                     </div>
                 </div>

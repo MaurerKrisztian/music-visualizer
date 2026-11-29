@@ -29,7 +29,7 @@ A browser music visualizer for **any genre and for podcasts**: hard dance (hards
     - glitch, chromatic aberration, strobe, trails
     - VHS tape, old film (sepia, dust and scratches), pixelate (8-bit) and film grain
 - **Section-aware dynamics**: calm breakdowns, tension that builds into the drop, and maximum impact on the drop. An optional **drop scene** switches the background (and palette) the moment the kicks come back.
-- **50 presets** in seven groups. The gallery thumbnails are rendered from your own track.
+- **50 presets** in seven groups. The gallery thumbnails are rendered from your own track, and resting the mouse on a look plays it live in its card (press and hold on phones), in sync with the music when the track is playing.
   - **Hard dance:** Euphoric, Rawstyle, Uptempo Terror, Frenchcore, Gabber, Mainstage Pyro, Hyperspace
   - **Electronic and club:** Layered Halo, Synthwave, Techno Ridges, Deep House Lounge, Digital Rain, 8-Bit Arcade
   - **Chill, lo-fi and ambient:** Liquid Nebula, Lo-fi Rain, Northern Lights, Starry Night, Sunset Ocean, Mandala, Snowy Night, Dreamy Clouds
