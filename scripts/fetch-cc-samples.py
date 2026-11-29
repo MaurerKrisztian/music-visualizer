@@ -19,6 +19,8 @@ import urllib.request
 
 # id, title on incompetech.com, excerpt start (s)
 TRACKS = [
+    ('lofi', 'Study And Relax', 0),
+    ('house', 'Brain Dance', 0),
     ('rock', 'Exhilarate', 0),
     ('metal', 'Metalmania', 0),
     ('jazz', 'Deuces', 0),

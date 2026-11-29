@@ -15,10 +15,10 @@ import { idbGet, idbPut } from '../project/idb';
 import { projectStore, setProject, Store } from '../project/store';
 import type { Project } from '../project/types';
 import demoUrl from '../assets/demo.mp3';
-import houseUrl from '../assets/sample-house.mp3';
-import lofiUrl from '../assets/sample-lofi.mp3';
 import ccAmbientUrl from '../assets/cc-ambient.mp3';
 import ccFunkUrl from '../assets/cc-funk.mp3';
+import ccHouseUrl from '../assets/cc-house.mp3';
+import ccLofiUrl from '../assets/cc-lofi.mp3';
 import ccHiphopUrl from '../assets/cc-hiphop.mp3';
 import ccJazzUrl from '../assets/cc-jazz.mp3';
 import ccMetalUrl from '../assets/cc-metal.mp3';
@@ -218,14 +218,14 @@ const MACLEOD = (title: string, page: string) => ({
 });
 
 /**
- * Sample tracks for trying the app. The first three are original and synthesised by
- * scripts/make-demo.py and make-samples.py; the rest are 70 s excerpts of Creative
- * Commons tracks (scripts/fetch-cc-samples.py) and carry a credit.
+ * Sample tracks for trying the app: 70 s excerpts of Creative Commons tracks
+ * (scripts/fetch-cc-samples.py), each with its credit. The hardstyle demo is still
+ * the original one made by scripts/make-demo.py.
  */
 export const SAMPLES: SampleTrack[] = [
     { id: 'hardstyle', name: 'Canvasbeats demo (150 BPM)', label: 'Hardstyle · 150 BPM', url: demoUrl },
-    { id: 'lofi', name: 'Lo-fi night (82 BPM sample)', label: 'Lo-fi · 82 BPM', url: lofiUrl, tip: 'It goes well with the Lo-fi Room look.' },
-    { id: 'house', name: 'Sunset house (122 BPM sample)', label: 'House · 122 BPM', url: houseUrl, tip: 'It has a breakdown, a build-up and a drop at 0:39.' },
+    { id: 'lofi', name: 'Kevin MacLeod - Study And Relax', label: 'Lo-fi', url: ccLofiUrl, tip: 'It goes well with the Lo-fi Room look.', credit: MACLEOD('Study And Relax', 'USUAN1900030') },
+    { id: 'house', name: 'Kevin MacLeod - Brain Dance', label: 'House', url: ccHouseUrl, tip: 'Try the Deep House Lounge look.', credit: MACLEOD('Brain Dance', 'USUAN2300006') },
     { id: 'rock', name: 'Kevin MacLeod - Exhilarate', label: 'Rock', url: ccRockUrl, tip: 'Try the Rock Stage look.', credit: MACLEOD('Exhilarate', 'USUAN1300028') },
     { id: 'metal', name: 'Kevin MacLeod - Metalmania', label: 'Metal', url: ccMetalUrl, tip: 'Try the Metal Storm look.', credit: MACLEOD('Metalmania', 'USUAN1700023') },
     { id: 'funk', name: 'Kevin MacLeod - Funky Chunk', label: 'Funk', url: ccFunkUrl, tip: 'Try the Pop Party look.', credit: MACLEOD('Funky Chunk', 'USUAN1500054') },
