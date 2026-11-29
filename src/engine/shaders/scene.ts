@@ -863,6 +863,257 @@ vec3 background(vec2 uv, vec2 p) {
     return col * uBgBright;
 }`,
 
+    lofi: `
+// A cozy lo-fi room at night, drawn on a 16:9 stage that covers the frame.
+float lfRBox(vec2 p, vec2 b, float r) {
+    vec2 d = abs(p) - b + r;
+    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
+}
+float lfSeg(vec2 p, vec2 a, vec2 b) {
+    vec2 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    return length(pa - ba * h);
+}
+float lfEll(vec2 p, vec2 r) {
+    return (length(p / r) - 1.0) * min(r.x, r.y);
+}
+float lfWire(float x) {
+    float u = x / 0.9;
+    return 0.43 - 0.06 * (1.0 - u * u);
+}
+
+// The night outside: sky, moon, two rows of buildings, rain on the glass.
+vec3 lfOutside(vec2 lq, vec2 wh, float t, float aa) {
+    vec3 sky = mix(uColA * 0.2 + vec3(0.05, 0.03, 0.08), uColB * 0.22 + vec3(0.01, 0.01, 0.035), smoothstep(-wh.y, wh.y, lq.y));
+    vec2 sg = floor(lq * 150.0);
+    sky += vec3(pow(hash21(sg), 70.0)) * 0.7 * smoothstep(-0.02, wh.y, lq.y);
+    vec2 mp = lq - vec2(wh.x * 0.42, wh.y * 0.52);
+    float md = length(mp);
+    sky = mix(sky, vec3(1.0, 0.95, 0.86), smoothstep(0.04 + aa, 0.04 - aa, md));
+    sky += vec3(1.0, 0.88, 0.72) * exp(-md * 13.0) * 0.2 * (1.0 + 0.4 * uBass * uBgReact);
+    for (int L = 0; L < 2; L++) {
+        float fl = float(L);
+        float dens = 13.0 + fl * 8.0;
+        float x = lq.x * dens + fl * 7.3;
+        float id = floor(x);
+        float top = -wh.y + (0.1 + 0.2 * hash11(id * 1.7 + fl * 3.0)) * (1.0 - fl * 0.3) + fl * 0.015;
+        float inX = smoothstep(0.06, 0.1, fract(x)) * smoothstep(0.94, 0.9, fract(x));
+        float b = inX * smoothstep(top + aa, top - aa, lq.y);
+        vec2 wg = vec2(fract(x) * 4.0, (lq.y + wh.y) * dens * 2.4);
+        vec2 wid = floor(wg) + vec2(id * 5.0, fl * 50.0);
+        float win = step(0.3, fract(wg.x)) * step(fract(wg.x), 0.7) * step(0.35, fract(wg.y)) * step(fract(wg.y), 0.75) * step(lq.y, top - 0.01);
+        float lit = step(0.7, hash21(wid + floor(t * 0.08 + hash21(wid) * 5.0)));
+        vec3 bc = uColB * (0.1 + 0.08 * fl) + vec3(0.01);
+        sky = mix(sky, bc + vec3(1.0, 0.75, 0.42) * win * lit * 0.55, b);
+    }
+    // rain streaks, heavier when the music is louder
+    float rainAmt = uBgDetail * (0.55 + 0.7 * uEnergy * uBgReact);
+    vec2 rq = rot(0.12) * lq;
+    float cx = floor(rq.x * 70.0);
+    float hr = hash11(cx * 3.7);
+    float y = fract(rq.y * 2.2 + t * (1.1 + hr) + hr * 9.0);
+    float streak = smoothstep(0.35, 0.0, abs(fract(rq.x * 70.0) - 0.5)) * smoothstep(0.0, 0.04, y) * smoothstep(0.28, 0.04, y) * step(0.5, hr);
+    sky += vec3(0.6, 0.7, 0.95) * streak * 0.3 * rainAmt;
+    // a soft reflection on the glass
+    sky += vec3(0.07, 0.06, 0.09) * smoothstep(0.035, 0.0, abs(lq.x + lq.y * 0.6 - 0.06));
+    return sky;
+}
+
+vec3 background(vec2 uv, vec2 p) {
+    vec2 hs = halfSize();
+    float S = max(hs.x / 0.8889, hs.y / 0.5) * (1.0 + 0.3 * uBgScale);
+    vec2 q = p / S;
+    float aa = px() / S * 1.5;
+    float t = uTime * (0.4 + 1.2 * uBgSpeed);
+    float react = uBgReact;
+    float deskY = -0.19;
+    vec2 bulb = vec2(0.375, 0.068);
+    float lampGlow = 0.85 + 0.35 * uBass * react;
+
+    // ---- wall: faint striped wallpaper, warm light around the lamp
+    vec3 col = mix(uColB * 0.42 + vec3(0.03, 0.02, 0.03), uColB * 0.24 + vec3(0.01), smoothstep(-0.2, 0.5, q.y));
+    col *= 1.0 - 0.05 * (0.5 + 0.5 * sin(q.x * 140.0));
+    vec2 lw = q - bulb;
+    col += uColC * 0.3 * exp(-dot(lw, lw) * 8.0) * lampGlow;
+
+    // ---- fairy lights across the top: they twinkle, and flash on the beats
+    col = mix(col, vec3(0.015), smoothstep(0.0022 + aa, 0.0022 - aa, abs(q.y - lfWire(q.x))) * 0.85);
+    float i0 = floor(q.x / 0.075 + 0.5);
+    for (int k = -1; k <= 1; k++) {
+        float i = i0 + float(k);
+        float bx = i * 0.075;
+        vec2 bp = vec2(bx, lfWire(bx) - 0.016);
+        float d = length((q - bp) * vec2(1.0, 0.8));
+        float beat = mod(i, 2.0) < 0.5 ? uBeatPulse : uKick;
+        float on = (0.5 + 0.5 * sin(t * 1.3 + i * 1.7)) * (0.55 + 0.7 * beat * react);
+        vec3 bc = pal(i * 0.37);
+        col = mix(col, bc * (0.55 + on), smoothstep(0.009 + aa, 0.009 - aa, d));
+        col += bc * exp(-d * 60.0) * 0.4 * on;
+    }
+
+    // ---- window with its frame and sill
+    vec2 W = vec2(-0.27, 0.1);
+    vec2 wh = vec2(0.255, 0.245);
+    vec2 lq = q - W;
+    float dGlass = lfRBox(lq, wh, 0.006);
+    float dOuter = lfRBox(lq, wh + 0.022, 0.012);
+    if (dGlass < 0.01) col = mix(col, lfOutside(lq, wh, t, aa), smoothstep(aa, -aa, dGlass));
+    vec3 wood = vec3(0.13, 0.075, 0.05) + uColC * 0.04;
+    float mull = min(abs(lq.x), abs(lq.y - 0.03)) - 0.0055;
+    float frameM = max(smoothstep(aa, -aa, dOuter) - smoothstep(aa, -aa, dGlass), smoothstep(aa, -aa, mull) * smoothstep(aa, -aa, dGlass));
+    col = mix(col, wood * (0.75 + 0.45 * smoothstep(-0.3, 0.3, lq.x)), frameM);
+    float sill = lfRBox(q - vec2(W.x, W.y - wh.y - 0.034), vec2(wh.x + 0.045, 0.011), 0.003);
+    col = mix(col, wood * 1.25 + uColC * 0.04, smoothstep(aa, -aa, sill));
+
+    // ---- desk with wood grain and a pool of lamp light
+    if (q.y < deskY) {
+        float grain = 0.5 + 0.5 * sin(q.x * 26.0 + fbm3(q * vec2(2.0, 30.0)) * 6.0);
+        vec3 dk = (vec3(0.2, 0.115, 0.07) + uColC * 0.02) * (0.86 + 0.14 * grain);
+        dk *= 0.55 + 0.45 * smoothstep(-0.5, deskY, q.y);
+        vec2 pool = (q - vec2(0.27, -0.25)) * vec2(1.0, 2.4);
+        dk += uColC * 0.32 * exp(-dot(pool, pool) * 16.0) * lampGlow;
+        col = dk;
+    }
+    col += vec3(0.3, 0.2, 0.13) * smoothstep(0.0035, 0.0, abs(q.y - deskY)) * 0.45;
+
+    // ---- stereo: speakers pump on the kicks, a 5-band equaliser in the middle
+    {
+        vec2 sq = q - vec2(-0.6, deskY + 0.058);
+        float m = smoothstep(aa, -aa, lfRBox(sq, vec2(0.12, 0.058), 0.012));
+        col = mix(col, mix(vec3(0.07, 0.06, 0.08), uColA * 0.22, 0.25), m);
+        col = mix(col, vec3(0.1), smoothstep(0.0025 + aa, 0.0025 - aa, lfSeg(q, vec2(-0.54, deskY + 0.11), vec2(-0.49, deskY + 0.19))));
+        for (int s = 0; s < 2; s++) {
+            vec2 sp = sq - vec2(s == 0 ? -0.077 : 0.077, -0.004);
+            float r = 0.037 * (1.0 + 0.09 * uKick * react);
+            float d = length(sp);
+            col = mix(col, vec3(0.025), smoothstep(r + aa, r - aa, d) * m);
+            col = mix(col, vec3(0.13), smoothstep(0.003 + aa, 0.003 - aa, abs(d - r * 0.62)) * m);
+            col = mix(col, vec3(0.22), smoothstep(r * 0.22 + aa, r * 0.22 - aa, d) * m);
+        }
+        vec2 eq = sq + vec2(0.028, 0.034);
+        if (eq.x > 0.0 && eq.x < 0.056 && eq.y > 0.0 && eq.y < 0.068) {
+            float bi = floor(eq.x / 0.0112);
+            float lv = bi < 0.5 ? uSub : bi < 1.5 ? uBass : bi < 2.5 ? uLowMid : bi < 3.5 ? uMid : uHigh;
+            float fx = fract(eq.x / 0.0112);
+            float bar = step(0.18, fx) * step(fx, 0.82) * step(eq.y, 0.006 + 0.058 * clamp(lv * react * 1.1, 0.0, 1.0));
+            col = mix(vec3(0.02, 0.025, 0.03), pal(bi * 0.2) * 1.1, bar);
+        }
+    }
+
+    // ---- a stack of books
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        vec2 bq = q - vec2(-0.39 + (hash11(fi * 4.1) - 0.5) * 0.02, deskY + 0.012 + fi * 0.024);
+        float w = 0.075 - fi * 0.009;
+        col = mix(col, mix(pal(fi * 0.31 + 0.1) * 0.45, vec3(0.08), 0.35), smoothstep(aa, -aa, lfRBox(bq, vec2(w, 0.011), 0.003)));
+        col = mix(col, vec3(0.62, 0.57, 0.5), smoothstep(aa, -aa, lfRBox(bq - vec2(w - 0.009, 0.0), vec2(0.007, 0.008), 0.002)));
+    }
+
+    // ---- the cat by the window: tail sways with the beat, ears twitch on kicks
+    {
+        vec2 cq = q - vec2(-0.05, deskY);
+        float body = lfEll(cq - vec2(0.0, 0.06), vec2(0.05, 0.062));
+        float haunch = lfEll(cq - vec2(0.02, 0.034), vec2(0.046, 0.036));
+        float head = length(cq - vec2(-0.012, 0.133)) - 0.034;
+        vec2 e1 = rot(0.38 + uKick * react * 0.2) * (cq - vec2(-0.034, 0.15));
+        float ear1 = max((abs(e1.x) * 1.3 + e1.y - 0.032) * 0.6, -e1.y - 0.004);
+        vec2 e2 = rot(-0.34) * (cq - vec2(0.011, 0.153));
+        float ear2 = max((abs(e2.x) * 1.3 + e2.y - 0.032) * 0.6, -e2.y - 0.004);
+        float sway = 0.45 * sin(t * 1.2) + 0.3 * sin(uBeat * TAU) * react;
+        vec2 t0 = vec2(0.045, 0.01);
+        vec2 t1 = t0 + vec2(0.05, 0.008);
+        vec2 t2 = t1 + rot(sway * 0.6) * vec2(0.022, 0.045);
+        vec2 t3 = t2 + rot(sway) * vec2(-0.012, 0.04);
+        float tail = min(min(lfSeg(cq, t0, t1), lfSeg(cq, t1, t2)), lfSeg(cq, t2, t3)) - 0.0085;
+        float d = min(min(min(body, haunch), head), min(min(ear1, ear2), tail));
+        float m = smoothstep(aa, -aa, d);
+        col = mix(col, vec3(0.022, 0.018, 0.028), m);
+        // moonlight rim on the window side
+        col += mix(uColA, vec3(0.8, 0.85, 1.0), 0.5) * 0.3 * smoothstep(-0.007, 0.0, d) * m * smoothstep(0.03, -0.04, cq.x);
+    }
+
+    // ---- coffee mug with rising steam
+    {
+        vec2 mq = q - vec2(0.16, deskY + 0.042);
+        float handle = max(abs(length(mq - vec2(0.034, 0.004)) - 0.018) - 0.006, 0.034 - mq.x);
+        float d = min(lfRBox(mq, vec2(0.032, 0.042), 0.008), handle);
+        vec3 mc = mix(uColA, vec3(0.92), 0.4) * 0.55;
+        col = mix(col, mc * (0.65 + 0.55 * smoothstep(-0.03, 0.04, mq.x)), smoothstep(aa, -aa, d));
+        col = mix(col, vec3(0.11, 0.065, 0.04), smoothstep(aa, -aa, lfEll(mq - vec2(0.0, 0.037), vec2(0.026, 0.0055))));
+        vec2 sp = q - vec2(0.16, deskY + 0.085);
+        if (sp.y > 0.0 && sp.y < 0.22 && abs(sp.x) < 0.08) {
+            float stm = 0.0;
+            for (int k = 0; k < 2; k++) {
+                float fk = float(k);
+                float x0 = (fk - 0.5) * 0.018 + sin(sp.y * 28.0 - t * 2.0 + fk * 2.0) * 0.012 * (0.3 + sp.y * 5.0);
+                float w = 0.006 + sp.y * 0.05;
+                float g = (sp.x - x0) / w;
+                stm += exp(-g * g) * fbm3(vec2(sp.x * 30.0, sp.y * 12.0 - t * 1.4 + fk * 3.0));
+            }
+            col += vec3(0.95, 0.9, 0.85) * stm * 0.22 * smoothstep(0.0, 0.03, sp.y) * smoothstep(0.22, 0.05, sp.y);
+        }
+    }
+
+    // ---- an open notebook and a pencil lying on the desk
+    {
+        vec2 nq = q - vec2(0.02, -0.33);
+        nq.x *= 1.0 + nq.y * 1.6;
+        float page = lfRBox(nq, vec2(0.13, 0.05), 0.006);
+        float m = smoothstep(aa, -aa, page);
+        vec3 paper = vec3(0.62, 0.57, 0.5) * (0.5 + 0.5 * exp(-dot(q - vec2(0.27, -0.27), q - vec2(0.27, -0.27)) * 6.0) * lampGlow);
+        float lines = smoothstep(0.0012 + aa, 0.0, abs(fract((nq.y + 0.05) / 0.0125) - 0.5) * 0.0125 - 0.0) * step(0.008, abs(nq.x)) * step(abs(nq.y), 0.042);
+        col = mix(col, paper * (1.0 - 0.18 * lines), m);
+        col = mix(col, paper * 0.6, smoothstep(0.002 + aa, 0.002 - aa, abs(nq.x)) * m);
+        vec2 pc = rot(-0.42) * (q - vec2(0.12, -0.36));
+        col = mix(col, vec3(0.85, 0.6, 0.15) * (0.6 + 0.3 * lampGlow), smoothstep(aa, -aa, lfRBox(pc, vec2(0.065, 0.0045), 0.002)));
+        col = mix(col, vec3(0.85, 0.45, 0.5), smoothstep(aa, -aa, lfRBox(pc - vec2(0.06, 0.0), vec2(0.008, 0.0045), 0.002)));
+        col = mix(col, vec3(0.1), smoothstep(aa, -aa, length(pc + vec2(0.068, 0.0)) - 0.003));
+    }
+
+    // ---- desk lamp, its light cone and dust floating in it
+    {
+        vec2 base = vec2(0.5, deskY + 0.008);
+        vec2 j1 = vec2(0.535, deskY + 0.17);
+        vec2 j2 = vec2(0.43, 0.112);
+        float arm = min(lfSeg(q, base + vec2(0.0, 0.008), j1), lfSeg(q, j1, j2)) - 0.0062;
+        float head = lfRBox(rot(-0.55) * (q - vec2(0.4, 0.094)), vec2(0.05, 0.025), 0.012);
+        float d = min(min(lfEll(q - base, vec2(0.065, 0.013)), arm), head);
+        col = mix(col, mix(uColA, vec3(0.12), 0.62) * 0.65, smoothstep(aa, -aa, d));
+        col += vec3(1.0, 0.75, 0.45) * smoothstep(0.004, 0.0, abs(length(q - j1) - 0.006)) * 0.3;
+        vec2 dv = q - bulb;
+        float cone = smoothstep(0.8, 0.97, dot(normalize(dv + 1e-5), normalize(vec2(-0.35, -1.0)))) * exp(-length(dv) * 2.2) * step(deskY, q.y);
+        vec2 dg = q * 90.0 + vec2(t * 0.5, t * 0.2);
+        vec2 did = floor(dg);
+        float dust = step(0.9, hash21(did)) * smoothstep(0.22, 0.0, length(fract(dg) - 0.5 - (hash22(did) - 0.5) * 0.5)) * (0.5 + 0.5 * sin(t * 2.0 + hash21(did + 3.0) * 30.0));
+        col += uColC * cone * (0.13 + dust * 0.9 * uBgDetail) * lampGlow;
+        float bd = length(q - bulb);
+        col += uColC * exp(-bd * 60.0) * 1.1 * lampGlow + vec3(1.0, 0.96, 0.88) * smoothstep(0.011, 0.0, bd) * 0.9;
+    }
+
+    // ---- a plant swaying a little
+    {
+        vec2 pq = q - vec2(0.72, deskY);
+        float pot = max(abs(pq.x) - (0.03 + pq.y * 0.18), max(-pq.y, pq.y - 0.065));
+        col = mix(col, vec3(0.32, 0.15, 0.09) * (0.7 + 0.5 * smoothstep(0.03, -0.03, pq.x)), smoothstep(aa, -aa, pot));
+        vec2 top = vec2(0.0, 0.065);
+        for (int i = 0; i < 6; i++) {
+            float fi = float(i);
+            float a = -0.95 + fi * 0.38 + sin(t * 0.8 + fi * 1.3) * 0.05 + uBass * react * 0.03 * sin(fi * 2.0);
+            vec2 dir = vec2(sin(a), cos(a));
+            vec2 lq2 = pq - top - dir * (0.05 + 0.012 * mod(fi, 2.0));
+            vec2 rq2 = vec2(dot(lq2, vec2(dir.y, -dir.x)), dot(lq2, dir));
+            float leaf = lfEll(rq2, vec2(0.016, 0.055 + 0.01 * mod(fi, 3.0)));
+            vec3 lc = mix(vec3(0.1, 0.3, 0.16), uColA * 0.3, 0.15) * (0.75 + 0.35 * fract(fi * 0.37));
+            col = mix(col, lc, smoothstep(aa, -aa, leaf));
+        }
+    }
+
+    // ---- soft corners
+    vec2 vq = q * vec2(0.85, 1.3);
+    col *= 1.0 - 0.32 * smoothstep(0.45, 1.05, length(vq));
+    return max(col, 0.0) * uBgBright;
+}`,
+
     gradient: `
 vec3 background(vec2 uv, vec2 p) {
     vec2 hs = halfSize();

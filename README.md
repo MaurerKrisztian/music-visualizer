@@ -8,9 +8,9 @@ A browser music visualizer for **any genre and for podcasts**: hard dance (hards
 
 - **Track analysis** (Web Worker): kick detection, BPM and beat grid, downbeats, build-ups and drops, plus an intensity curve. Music without a kick drum (piano, guitar, strings, vocals) is detected and the visuals pulse on its note onsets instead. Double-click the timeline to add or remove a drop by hand.
 - **WebGL2 engine** with:
-  - 23 backgrounds in four groups:
+  - 24 backgrounds in four groups:
     - your picture: cover art with blur, kick zoom, drift and kaleidoscope
-    - scenes: festival stage, neon city skyline, aurora over mountains, night sky with shooting stars, sunset ocean, dreamy clouds, rainy window
+    - scenes: festival stage, neon city skyline, aurora over mountains, night sky with shooting stars, sunset ocean, dreamy clouds, rainy window, and a lo-fi room (rain on the window, a cat whose tail sways to the beat, steaming coffee, a lamp that breathes with the bass, a stereo with a live equaliser, fairy lights, and your cover art as a poster on the wall)
     - energetic: neon tunnel, hyperspace, lasers, hex shockwave, retro grid, kaleidoscope, plasma, digital rain, sunburst
     - soft and minimal: nebula, bokeh lights, silk lines, floating shapes, soft gradient, void
   - 20 spectrum styles:
@@ -30,12 +30,12 @@ A browser music visualizer for **any genre and for podcasts**: hard dance (hards
     - VHS tape, old film (sepia, dust and scratches), pixelate (8-bit) and film grain
 - **Live mode**: react to whatever the computer plays (YouTube, Spotify, games) by sharing the screen or a tab with its sound in Chrome / Edge, or to the microphone (also on phones). Every new sample is analysed in 5 ms steps: kicks or note onsets show up within a frame, the tempo locks on after a few seconds and drops are recognised when the beat comes back. Live mode is for watching; videos are made from a loaded track.
 - **Section-aware dynamics**: calm breakdowns, tension that builds into the drop, and maximum impact on the drop. An optional **drop scene** switches the background (and palette) the moment the kicks come back.
-- **50 presets** in seven groups. The gallery thumbnails are rendered from your own track, and resting the mouse on a look plays it live in its card (press and hold on phones), in sync with the music when the track is playing.
+- **51 presets** in seven groups. The gallery thumbnails are rendered from your own track, and resting the mouse on a look plays it live in its card (press and hold on phones), in sync with the music when the track is playing.
 - **My looks**: save the current look (colours, scene, spectrum, effects, text style) to your own gallery group in this browser, with a thumbnail.
 - **Colours from cover art**: one click picks a matching palette from your cover or background image.
   - **Hard dance:** Euphoric, Rawstyle, Uptempo Terror, Frenchcore, Gabber, Mainstage Pyro, Hyperspace
   - **Electronic and club:** Layered Halo, Synthwave, Techno Ridges, Deep House Lounge, Digital Rain, 8-Bit Arcade
-  - **Chill, lo-fi and ambient:** Liquid Nebula, Lo-fi Rain, Northern Lights, Starry Night, Sunset Ocean, Mandala, Snowy Night, Dreamy Clouds
+  - **Chill, lo-fi and ambient:** Liquid Nebula, Lo-fi Rain, Lo-fi Room, Northern Lights, Starry Night, Sunset Ocean, Mandala, Snowy Night, Dreamy Clouds
   - **Pop, rock, hip-hop and more:** Artwork Pulse, Vinyl Spin, Acoustic Glow, Jazz Lounge, Night City, Rock Stage, Metal Storm, Pop Party, Love Song, Classical Gold, Island Sunburst
   - **Podcast and voice:** Podcast, Voice Memo, Storyteller
   - **Popular styles** from music channels and visualizer apps, plus **simple**, calm looks such as Clean Bars, Audiogram, Hi-Fi LED, Spectrogram and Arc

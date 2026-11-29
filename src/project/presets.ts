@@ -368,6 +368,23 @@ export const PRESETS: Preset[] = [
         },
     },
     {
+        id: 'lofi-room',
+        name: 'Lo-fi Room',
+        tags: 'lo-fi · study · cozy night',
+        group: 'chill',
+        swatch: ['#ffb48a', '#3a2f6b', '#ffcf7a'],
+        patch: {
+            palette: { a: '#ffb48a', b: '#3a2f6b', c: '#ffcf7a', hueSpeed: 0, dropHueShift: 0 },
+            background: { mode: 'lofi', speed: 0.35, scale: 0, detail: 0.6, twist: 0, brightness: 1, react: 0.7 },
+            overlays: NO_OVERLAYS,
+            spectrum: { style: 'none' },
+            center: { enabled: true, shape: 'square', x: 0.3, y: 0.46, radius: 0.1, ring: 0.12, ringGlow: 0.1, shockRings: 0, wobble: 0, kickScale: 0.03, spin: 0 },
+            particles: { mode: 'none' },
+            text: { ...CLEAN_TEXT, font: 'Space Mono', y: -0.86, size: 0.03, subSize: 0.75, spacing: 0.1, uppercase: false, glow: 0.2, color: '#fff3e0', subColor: '#ffcf7a' },
+            fx: { ...CLEAN_FX, vhs: 0.12, bloom: 0.45, bloomThreshold: 0.45, grain: 0.07, vignette: 0.4, zoomPunch: 0, dynamics: 0.2, drift: 0.15 },
+        },
+    },
+    {
         id: 'aurora',
         name: 'Northern Lights',
         tags: 'ambient · chillout · cinematic',

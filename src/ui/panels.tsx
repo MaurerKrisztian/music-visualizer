@@ -24,6 +24,7 @@ const BG_LABELS: Record<BackgroundMode, [label: string, group: string]> = {
     ocean: ['Sunset ocean', 'Scenes'],
     clouds: ['Dreamy clouds', 'Scenes'],
     rain: ['Rainy window', 'Scenes'],
+    lofi: ['Lo-fi room', 'Scenes'],
     tunnel: ['Neon tunnel', 'Energetic'],
     warp: ['Hyperspace warp', 'Energetic'],
     lasers: ['Laser show', 'Energetic'],

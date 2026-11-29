@@ -20,6 +20,7 @@ export const BACKGROUND_MODES = [
     'ocean',
     'clouds',
     'rain',
+    'lofi',
     'bokeh',
     'silk',
     'shapes',
